@@ -438,6 +438,19 @@ async function reassignStuckArrival(databases, order, log) {
     return;
   }
 
+  // Overlapping sweeps (shopper modal retries + customer backstop) can both
+  // reach here for the same arrival. Re-read just before writing: if a
+  // concurrent run already reassigned it, notifiedShopperAt moved (or the
+  // arrival left 'waiting'), so this run stands down.
+  // ponytail: read-then-write, not atomic - the window is one round trip
+  // and a double run picks the same shopper, so it's idempotent in practice.
+  // A truly atomic claim needs a claimLock column on CustomerArrivals.
+  const fresh = await databases.getDocument(DATABASE_ID, CUSTOMER_ARRIVALS_COLLECTION_ID, arrival.$id);
+  if (fresh.status !== 'waiting' || fresh.notifiedShopperAt !== arrival.notifiedShopperAt) {
+    log(`Arrival ${arrival.$id}: already reassigned by a concurrent run - skipping`);
+    return;
+  }
+
   await databases.updateDocument(DATABASE_ID, ORDERS_COLLECTION_ID, order.$id, {
     shopperID: nextShopper.shopperID,
     autoAssigned: true,
