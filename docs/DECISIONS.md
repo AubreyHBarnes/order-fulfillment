@@ -1304,3 +1304,28 @@ Rollback if the app turns out to depend on something missed: the same `updateTab
 - **Test-data note:** the order detail screen decides "pickup" from `deliveryAddress` starting with `PICKUP:`. A hand-patched order with any other text shows no arrival card and an all-Pending timeline.
 
 **Operational note:** `deploy.js` fails on Node 26 (`invalid onError method` from the SDK's bundled fetch). `npx -y -p node@22 node functions/auto-assignment/scripts/deploy.js` works.
+
+## End-of-day cancel sweep: how to cancel unpicked orders at a cutoff (2026-11-28, not built)
+
+**Context:** the production seller cancels and refunds every order that was not picked by 9 pm CST. This app has no payments, so only the cancel half applies. It needs a trigger that fires with every app closed, which is the one thing Appwrite cron would have given us (disabled on this plan, see the arrival-timeout entry above).
+
+**Options:**
+1. **Lazy sweep** (on app open, or on any Function call, e.g. piggy-backed on `sweepArrivals`). Free and no new service. Weakness: nothing runs if nobody opens the app, so orders stay `pending` past the cutoff until someone does. Fine for a demo, wrong for a real cutoff.
+2. **External pinger** (cron-job.org, or a Cloudflare Worker cron trigger) calling a new HTTP action once a day, or every few minutes. The only option that works with all apps closed. Cost: a third service and one shared secret.
+3. **Upgrade the Appwrite plan or self-host.** Restores native cron. Overkill for this project.
+
+**Recommendation:** option 2, with option 1 as a free safety net (the same action also runs from `sweepArrivals`, so a stray open app catches a missed ping). The pattern already exists: a sweep is idempotent because the server's own clock decides what is overdue.
+
+**Shape of the build:**
+- New action `cancelUnpickedOrders`. It is not a user JWT action; it authenticates with a shared secret in a header or the body, compared in constant time, stored as a Function environment variable and in the pinger.
+- Cutoff computed on the server, not sent by the caller: "today's cutoff in the store's timezone" (America/Chicago, so daylight saving is handled by `Intl`, not a fixed UTC offset). Sweep only runs when now is past the cutoff, so an early or repeated call is a no-op.
+- Which orders: `pending` and `assigned` (what `cancelOrder` already allows) are straightforward. `shopping` is the open question: the seller's rule says "not picked", and a half-picked order is a business decision (cancel, or let the shopper finish).
+- Writes go through the same cancel write as `handleCancelOrder` (`status: 'cancelled'`, `claimLock: 0`).
+
+**Gaps to settle before building:**
+- **Shopper release.** `handleCancelOrder` sets the order cancelled but does not clear the assigned shopper's `currentOrderId`/`claimLock`. For a customer cancelling an `assigned` order that may already leave the shopper pointing at a dead order; a sweep would do it to many shoppers at once. Check this first and fix it in the shared cancel path (`freeShopper` already does the release in one transaction).
+- **Scheduled orders.** Pickup orders with a future time slot (`scheduledReadyTime`) placed for tomorrow must not be cancelled tonight. The sweep should only touch orders whose pickup time is on or before the cutoff.
+- **Customer notice.** Customers should see why an order vanished (a "cancelled - not picked in time" reason). Not designed.
+- **Cutoff time and timezone** are your decision: 9 pm CST as in production, or something else for the demo.
+
+**Not started:** nothing is built, deployed or tested. Building the pinger needs an account of yours.
