@@ -1316,16 +1316,21 @@ Rollback if the app turns out to depend on something missed: the same `updateTab
 
 **Recommendation:** option 2, with option 1 as a free safety net (the same action also runs from `sweepArrivals`, so a stray open app catches a missed ping). The pattern already exists: a sweep is idempotent because the server's own clock decides what is overdue.
 
+**Store rules (from the owner, 2026-11-28):** same-day pickup orders must be placed by **7:30 pm**; orders placed for the next day are **never assigned on the current day**, even if the queue is empty. Consequence: at the 9 pm sweep, every order due *today* is either picked or cancelled, and a next-day order is never touched by tonight's sweep.
+
 **Shape of the build:**
 - New action `cancelUnpickedOrders`. It is not a user JWT action; it authenticates with a shared secret in a header or the body, compared in constant time, stored as a Function environment variable and in the pinger.
-- Cutoff computed on the server, not sent by the caller: "today's cutoff in the store's timezone" (America/Chicago, so daylight saving is handled by `Intl`, not a fixed UTC offset). Sweep only runs when now is past the cutoff, so an early or repeated call is a no-op.
-- Which orders: `pending` and `assigned` (what `cancelOrder` already allows) are straightforward. `shopping` is the open question: the seller's rule says "not picked", and a half-picked order is a business decision (cancel, or let the shopper finish).
-- Writes go through the same cancel write as `handleCancelOrder` (`status: 'cancelled'`, `claimLock: 0`).
+- Cutoff computed on the server, not sent by the caller: 9 pm in the store's timezone (America/Chicago, via `Intl`, so daylight saving is handled). The sweep only runs when now is past it, so an early or repeated call is a no-op.
+- Which orders: `scheduledReadyTime` on today's store date (Chicago) and status `pending` or `assigned` (what `cancelOrder` already allows). `shopping` is the open question: "not picked" could mean cancel even a half-picked order, or let the shopper finish. Owner's call.
+- Writes go through the same cancel write as `handleCancelOrder` (`status: 'cancelled'`, `claimLock: 0`), plus the shopper release below.
+
+**Two gaps this exposed in the app (fixed separately, 2026-11-28):**
+- Assignment had no same-day rule: `getNextOrderForAssignment` took the earliest `scheduledReadyTime` with no date filter, so an idle shopper was handed tomorrow's order. It now only considers orders due before the start of the next store day.
+- Checkout offered same-day slots up to 9 pm close with a 30 min prep, with no 7:30 pm order cutoff. After 7:30 pm it now offers only tomorrow's slots. Rush orders do not use the slot picker and still only check store close; whether rush also stops at 7:30 pm is a question for the owner.
 
 **Gaps to settle before building:**
-- **Shopper release.** `handleCancelOrder` sets the order cancelled but does not clear the assigned shopper's `currentOrderId`/`claimLock`. For a customer cancelling an `assigned` order that may already leave the shopper pointing at a dead order; a sweep would do it to many shoppers at once. Check this first and fix it in the shared cancel path (`freeShopper` already does the release in one transaction).
-- **Scheduled orders.** Pickup orders with a future time slot (`scheduledReadyTime`) placed for tomorrow must not be cancelled tonight. The sweep should only touch orders whose pickup time is on or before the cutoff.
-- **Customer notice.** Customers should see why an order vanished (a "cancelled - not picked in time" reason). Not designed.
-- **Cutoff time and timezone** are your decision: 9 pm CST as in production, or something else for the demo.
+- **Shopper release.** `handleCancelOrder` sets the order cancelled but does not clear the assigned shopper's `currentOrderId`/`claimLock`. For a customer cancelling an `assigned` order that may leave the shopper pointing at a dead order; a sweep would do it to many shoppers at once. Check first and fix in the shared cancel path (`freeShopper` already releases in one transaction).
+- **Customer notice.** Customers should see why an order vanished ("cancelled - not picked in time"). Not designed.
+- **Half-picked orders** (above) and whether rush stops at 7:30 pm.
 
 **Not started:** nothing is built, deployed or tested. Building the pinger needs an account of yours.
