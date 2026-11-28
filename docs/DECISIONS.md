@@ -1298,6 +1298,8 @@ Rollback if the app turns out to depend on something missed: the same `updateTab
 **Verification (2026-11-28):**
 - REST: a 2-minute-old waiting arrival plus a `sweepArrivals` call as the shopper marked that shopper unavailable; an invalid JWT returned 401.
 - Emulator, shopper side: modal showed "Respond within 55s", 29 s later the count matched the 60 s deadline, and at zero it showed "Time expired - reassigning..." while the shopper went Unavailable (status card and database).
-- **Not yet verified live:** the customer-side 30 s backstop, the reassign-to-a-second-shopper path after a client-driven timeout, and a real device with a skewed clock.
+- Emulator, customer side (shopper app force-stopped so only the customer could trigger it): after "I've Arrived" at 17:09:49, the Function log shows an HTTP execution every 30 s (17:10:21, 17:10:51, 17:11:21). The 17:10:51 call was 62 s after the arrival, so it timed out and marked the shopper unavailable (17:10:52, plus the follow-on event executions). The backstop works on its own.
+- **Not yet verified live:** the reassign-to-a-second-shopper path after a client-driven timeout (only one shopper account exists), and a real device with a skewed clock.
+- **Test-data note:** the order detail screen decides "pickup" from `deliveryAddress` starting with `PICKUP:`. A hand-patched order with any other text shows no arrival card and an all-Pending timeline.
 
 **Operational note:** `deploy.js` fails on Node 26 (`invalid onError method` from the SDK's bundled fetch). `npx -y -p node@22 node functions/auto-assignment/scripts/deploy.js` works.
