@@ -46,6 +46,7 @@
  * only ever marks a shopper unavailable or retries a reassignment
  * search, both idempotent no-ops once nothing stale remains to find.
  */
+import { startOfNextStoreDay } from './storeDay.js';
 import { Client, Databases, TablesDB, Query, Account, Teams, ID, Permission, Role } from 'node-appwrite';
 import {
   handleStartTrip,
@@ -99,6 +100,9 @@ async function getNextOrderForAssignment(databases) {
   const res = await databases.listDocuments(DATABASE_ID, ORDERS_COLLECTION_ID, [
     Query.equal('status', 'pending'),
     Query.equal('shopperID', ''),
+    // Store rule: a next-day order is never assigned today, even if the
+    // queue is otherwise empty (see storeDay.js).
+    Query.lessThan('scheduledReadyTime', startOfNextStoreDay().toISOString()),
     Query.orderAsc('scheduledReadyTime'),
     Query.limit(1),
   ]);
