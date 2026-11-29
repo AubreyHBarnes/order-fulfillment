@@ -487,6 +487,11 @@ async function reassignStuckArrival(databases, order, log) {
  * 'pending'" in handleOrderReleased below, so nothing re-processes it.
  */
 async function handleNewOrderPlacement(databases, order, log) {
+  // Store rule (same as getNextOrderForAssignment): never assign a next-day order today.
+  if (new Date(order.scheduledReadyTime) >= startOfNextStoreDay()) {
+    log(`Order ${order.$id}: due on a later store day - left pending`);
+    return;
+  }
   const outcome = await assignToIdleShopper(databases, order.$id, log);
   if (outcome !== 'no_shopper') {
     return;
