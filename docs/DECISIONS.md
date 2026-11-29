@@ -1314,7 +1314,7 @@ Rollback if the app turns out to depend on something missed: the same `updateTab
 2. **External pinger** (cron-job.org, or a Cloudflare Worker cron trigger) calling a new HTTP action once a day, or every few minutes. The only option that works with all apps closed. Cost: a third service and one shared secret.
 3. **Upgrade the Appwrite plan or self-host.** Restores native cron. Overkill for this project.
 
-**Recommendation:** option 2, with option 1 as a free safety net (the same action also runs from `sweepArrivals`, so a stray open app catches a missed ping). The pattern already exists: a sweep is idempotent because the server's own clock decides what is overdue.
+**Decision (2026-11-29):** no external pinger will be built. Free-tier platform limitation (no cron); this entry is the production design, and the demo uses option 1 only. **Original recommendation:** option 2, with option 1 as a free safety net (the same action also runs from `sweepArrivals`, so a stray open app catches a missed ping). The pattern already exists: a sweep is idempotent because the server's own clock decides what is overdue.
 
 **Store rules (from the owner, 2026-11-28):** same-day pickup orders must be placed by **7:30 pm**; orders placed for the next day are **never assigned on the current day**, even if the queue is empty. Consequence: at the 9 pm sweep, every order due *today* is either picked or cancelled, and a next-day order is never touched by tonight's sweep.
 
@@ -1326,11 +1326,11 @@ Rollback if the app turns out to depend on something missed: the same `updateTab
 
 **Two gaps this exposed in the app (fixed separately, 2026-11-28):**
 - Assignment had no same-day rule: `getNextOrderForAssignment` took the earliest `scheduledReadyTime` with no date filter, so an idle shopper was handed tomorrow's order. It now only considers orders due before the start of the next store day.
-- Checkout offered same-day slots up to 9 pm close with a 30 min prep, with no 7:30 pm order cutoff. After 7:30 pm it now offers only tomorrow's slots. Rush orders do not use the slot picker and still only check store close; whether rush also stops at 7:30 pm is a question for the owner.
+- Checkout offered same-day slots up to 9 pm close with a 30 min prep, with no 7:30 pm order cutoff. After 7:30 pm it now offers only tomorrow's slots. Rush orders do not use the slot picker; the owner confirmed (2026-11-29) rush also stops at 7:30 pm, so the checkout hides the Rush toggle and rejects a rush submit after the cutoff (`isPastSameDayCutoff`, shared with the slot picker). Client-side only, like the slot check; the server does not re-check (see the client-trusted-time gap).
 
 **Gaps to settle before building:**
 - **Shopper release.** Found 2026-11-28: cancelling an `assigned` order set it `cancelled` but never cleared the shopper's `currentOrderId`/`claimLock`, no event handler reacts to `cancelled`, and the client does not clear it, so the shopper stayed stuck on a dead order. **Resolved for customers by a store rule instead of a fix:** a customer can cancel only while the order is `pending` (before a shopper is assigned); `cancelOrder` returns 409 otherwise and `OrderDetailScreen` only shows Cancel for `pending`. The gap **remains for the sweep**: it will cancel `assigned` orders, so it must release the shopper in the same transaction (capped order-lock decrement, `status: 'cancelled'`, shopper `currentOrderId: ''`/`claimLock: 0`; the shopper's resulting update event then lets the become-available handler give them the next order). A working version of that transaction was written inside `handleCancelOrder` in `1299bbf` and removed again in the next commit; copy it from there. Remaining customer-side race: a cancel that reads `pending` just before the Function assigns it can still overwrite the assignment (cancel's write is not lock-guarded); small window, left as is.
 - **Customer notice.** Customers should see why an order vanished ("cancelled - not picked in time"). Not designed.
-- Whether rush orders also stop at 7:30 pm.
+- ~~Whether rush orders also stop at 7:30 pm.~~ Yes (2026-11-29), built.
 
 **Not started:** nothing is built, deployed or tested. Building the pinger needs an account of yours.

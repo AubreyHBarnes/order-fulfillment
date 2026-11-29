@@ -91,6 +91,10 @@ const MIN_PREP_MINUTES = 30; // earliest a new order can realistically be ready
  */
 export const RUSH_PREP_MINUTES = 30;
 
+/** True once the 7:30 PM same-day order cutoff has passed (applies to slot and rush orders). */
+export const isPastSameDayCutoff = (now: Date = new Date()): boolean =>
+  now.getHours() * 60 + now.getMinutes() >= SAME_DAY_CUTOFF_MINUTES;
+
 /**
  * Get the scheduledReadyTime for a rush order: RUSH_PREP_MINUTES from now
  *
@@ -145,8 +149,7 @@ export const getAvailableTimeSlots = (): PickupTimeSlot[] => {
   todayOpen.setHours(STORE_OPEN_HOUR, 0, 0, 0);
 
   // Past the same-day cutoff: no same-day slots at all, go straight to tomorrow
-  const pastCutoff = now.getHours() * 60 + now.getMinutes() >= SAME_DAY_CUTOFF_MINUTES;
-  const todaySlots = pastCutoff
+  const todaySlots = isPastSameDayCutoff(now)
     ? []
     : buildSlotsForDay(now, earliestToday < todayOpen ? todayOpen : earliestToday, 'Today');
   if (todaySlots.length > 0) {

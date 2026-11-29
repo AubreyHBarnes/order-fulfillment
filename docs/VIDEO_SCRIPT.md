@@ -419,6 +419,25 @@ The fixes, in the same order: make triggers edge-based (compare old and new docu
 - **Multi-order pickup consolidation** — the "two hand-offs for one trip" problem from the intro. No data-model support yet.
 - **UI polish** — product images are in; the broader UI/UX pass is what I'm working on next.
 
+### Learning project vs. production (a 60-second segment)
+
+`[SCREEN: this table, one row at a time]`
+
+> "Everything in this app works end to end, but it's a learning project. Here's the gap between what I built and what I'd ship."
+
+| Gap | What I did here | What production needs |
+|---|---|---|
+| End-of-day cancel (9 pm) | Designed in DECISIONS.md, not built. Due to platform limitations on the free tier (no cron), nothing can fire with every app closed. | A scheduled trigger (native cron on a paid plan, or an external pinger) calling an idempotent `cancelUnpickedOrders` that also releases the assigned shopper. |
+| Arrival timeout sweep | Client-driven, runs while an app is open. | The same scheduled trigger. |
+| Price and times | Set by the client. | Server computes totals, cutoffs and ready times. |
+| Multi-step writes | Some can stop halfway. | Transactions, or a repair job. |
+| Server code | Plain JavaScript Function. | TypeScript or shared types with the app. |
+| Testing | A few unit tests, mostly live emulator checks. | Automated tests on the assignment rules, CI on every push. |
+| Data freshness | Pull-based polling (a scope boundary). | Realtime subscriptions. |
+| Payments and refunds | Out of scope. | Charge on pickup; the cancel sweep also refunds. |
+
+> "None of these are surprises. I know where each one is, why it isn't built, and what it would take."
+
 ---
 
 ## 16. Close / call to action
