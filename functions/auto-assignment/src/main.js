@@ -1239,33 +1239,13 @@ async function handleCancelOrder(databases, caller, payload, log) {
   if (order.customerID !== caller.$id) {
     return { status: 403, body: { ok: false, error: 'This order does not belong to you' } };
   }
-  if (order.status !== 'pending' && order.status !== 'assigned') {
+  // Store rule: a customer can cancel only until a shopper is assigned. This
+  // also means a customer cancel never has a shopper to release.
+  if (order.status !== 'pending') {
     return { status: 409, body: { ok: false, error: 'This order can no longer be cancelled' } };
   }
 
-  // An assigned order is held by a shopper (order lock 1, shopper pointing
-  // at it). Cancelling must free them in the same transaction, otherwise
-  // they stay stuck on a dead order and are never offered another.
-  const holder = order.status === 'assigned' && order.shopperID ? await getShopperStatusDoc(databases, order.shopperID) : null;
-  if (holder && holder.currentOrderId === orderId) {
-    const ok = await runTransaction(databases, async (tables, txId) => {
-      await tables.decrementRowColumn(DATABASE_ID, ORDERS_COLLECTION_ID, orderId, 'claimLock', 1, 0, txId);
-      await tables.updateRow(DATABASE_ID, ORDERS_COLLECTION_ID, orderId, { status: 'cancelled' }, undefined, txId);
-      await tables.updateRow(
-        DATABASE_ID,
-        SHOPPER_STATUS_COLLECTION_ID,
-        holder.$id,
-        { currentOrderId: '', claimLock: 0, lastActiveTimeStamp: nowIso() },
-        undefined,
-        txId
-      );
-    });
-    if (!ok) {
-      return { status: 409, body: { ok: false, error: 'This order just changed - please try again' } };
-    }
-  } else {
-    await databases.updateDocument(DATABASE_ID, ORDERS_COLLECTION_ID, orderId, { status: 'cancelled', claimLock: 0 });
-  }
+  await databases.updateDocument(DATABASE_ID, ORDERS_COLLECTION_ID, orderId, { status: 'cancelled', claimLock: 0 });
   log(`cancelOrder: ${orderId} cancelled by ${caller.$id}`);
   return { status: 200, body: { ok: true } };
 }
