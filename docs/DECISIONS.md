@@ -1329,7 +1329,7 @@ Rollback if the app turns out to depend on something missed: the same `updateTab
 - Checkout offered same-day slots up to 9 pm close with a 30 min prep, with no 7:30 pm order cutoff. After 7:30 pm it now offers only tomorrow's slots. Rush orders do not use the slot picker and still only check store close; whether rush also stops at 7:30 pm is a question for the owner.
 
 **Gaps to settle before building:**
-- **Shopper release.** `handleCancelOrder` sets the order cancelled but does not clear the assigned shopper's `currentOrderId`/`claimLock`. For a customer cancelling an `assigned` order that may leave the shopper pointing at a dead order; a sweep would do it to many shoppers at once. Check first and fix in the shared cancel path (`freeShopper` already releases in one transaction).
+- **Shopper release (fixed in code 2026-11-28, not deployed or verified live).** Confirmed from the code: `handleCancelOrder` set the order cancelled but never cleared the assigned shopper's `currentOrderId`/`claimLock`, no event handler reacts to `cancelled`, and the client does not clear it either, so the shopper stayed stuck on a dead order and was never offered another. For an `assigned` order the cancel is now one transaction: capped order-lock decrement, `status: 'cancelled'`, shopper `currentOrderId: ''`/`claimLock: 0`. The shopper's resulting update event lets the existing become-available handler give them the next order. A sweep should call the same path.
 - **Customer notice.** Customers should see why an order vanished ("cancelled - not picked in time"). Not designed.
 - **Half-picked orders** (above) and whether rush stops at 7:30 pm.
 
