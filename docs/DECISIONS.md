@@ -1421,3 +1421,68 @@ Rollback if the app turns out to depend on something missed: the same `updateTab
 
 **Provenance:** proposed by author · evidence none · approved by author
 
+
+---
+
+## Arrival hand-off timeout without cron: a client-driven sweep and a visible countdown (2026-11-28)
+
+**Context:** The 60 s arrival hand-off timeout (see "Arrival hand-off corrected" above) depended on an every-minute cron schedule. The Appwrite plan stopped allowing cron (see the 2026-10-22 entry: `403 billing_feature_unsupported`), so since 2026-10-19 an unanswered arrival has waited forever. UI audit #13 also noted the shopper's modal never showed the countdown, which would have been misleading with the timeout not running at all.
+
+**What was tried first:** a one-off delayed execution. When an arrival is created or reassigned, the Function would schedule one run of itself 60 s later with `createExecution` and `scheduledAt`, giving an exact timeout with no cron. Tested live over REST with the project API key: every request was rejected with `400 Execution schedule must be a valid date, and at least 1 minute from now`, for 65 s, 125 s and 1 hour ahead, in ISO, space-separated and zone-less formats, with and without a body. Clocks agree with Appwrite's, so it is not a date problem. Most likely a plan restriction like cron's, but Appwrite did not say so; the cause is unconfirmed. Nothing was written by these attempts.
+
+**Alternatives considered:**
+- External pinger (cron-job.org, Cloudflare Worker cron): works, also covers a future 9 pm cancel sweep, but adds a third service and a secret. Not rejected for good; it is the upgrade path.
+- Lazy sweep on every Function invocation: free, but nothing fires if the system is idle.
+- Self-host Appwrite or upgrade the plan: removes the limit, overkill here.
+
+**Decision:** drive the timeout from the clients, with the server still the only authority on whether an arrival is overdue.
+1. **New HTTP action `sweepArrivals`** (`functions/auto-assignment/src/main.js`). It runs the same `handleScheduledSweep` the cron used. Any signed-in caller may trigger it, because it only acts on arrivals the *server's* clock says are older than 60 s; a call too early, or a repeated call, is a no-op.
+2. **Countdown in `ArrivalNotificationModal`**, computed from the arrival's server-written `notifiedShopperAt` plus 60 s ("Respond within 55s or this goes to another shopper"). At zero it shows "Time expired - reassigning..." and calls `sweepArrivals`, then retries every 10 s while the modal is still up (a device clock running ahead would otherwise call too early and then never again).
+3. **Backstop in the customer's `ArrivalNotificationCard`:** while the customer is waiting, their app calls `sweepArrivals` every 30 s. The customer is at the store with the app open, so this covers a shopper whose app is closed or killed, which is exactly the case the timeout exists for.
+
+**Tradeoffs and limits:**
+- The timeout is no longer a guarantee. If the shopper's app and the customer's app are both closed, nothing fires until someone opens one. Cron (or a pinger) would not have this gap.
+- Worst case is now about 60 s plus up to 30 s from the customer's backstop, when the shopper's app is not open; with the shopper's modal open it is about 60 s.
+- Reassignment itself is unchanged: the sweep marks the timed-out shopper unavailable and the existing `shopperStatus` event handler reassigns. If no one else is free the arrival stays stuck and the modal stays up with live buttons, same as before.
+- `sweepArrivals` also runs `expireStaleTrips`, so stale proximity trips are now cleaned up whenever anyone sweeps, which partly addresses the "sweeps not running" note above.
+- Not solved: the end-of-day (9 pm) cancel sweep. It needs a trigger that works with every app closed, so it points at the external-pinger option.
+
+**Verification (2026-11-28):**
+- REST: a 2-minute-old waiting arrival plus a `sweepArrivals` call as the shopper marked that shopper unavailable; an invalid JWT returned 401.
+- Emulator, shopper side: modal showed "Respond within 55s", 29 s later the count matched the 60 s deadline, and at zero it showed "Time expired - reassigning..." while the shopper went Unavailable (status card and database).
+- Emulator, customer side (shopper app force-stopped so only the customer could trigger it): after "I've Arrived" at 17:09:49, the Function log shows an HTTP execution every 30 s (17:10:21, 17:10:51, 17:11:21). The 17:10:51 call was 62 s after the arrival, so it timed out and marked the shopper unavailable (17:10:52, plus the follow-on event executions). The backstop works on its own.
+- **Overlapping sweeps (added 2026-11-28):** the shopper modal's retries and the customer's 30 s backstop can run `reassignStuckArrival` for the same arrival at once. It now re-reads the arrival just before writing and stands down if it is no longer `waiting` or `notifiedShopperAt` changed. This is read-then-write, not atomic: two runs choose the next shopper the same way, so a double run is normally an idempotent repeat. A truly atomic claim needs a `claimLock` column on `CustomerArrivals` (the existing capped-increment pattern). No test was written (`main.js` is not importable without mocking `node-appwrite`) and the guard is not deployed or verified live.
+- **Not yet verified live:** the reassign-to-a-second-shopper path after a client-driven timeout (only one shopper account exists), and a real device with a skewed clock.
+- **Test-data note:** the order detail screen decides "pickup" from `deliveryAddress` starting with `PICKUP:`. A hand-patched order with any other text shows no arrival card and an all-Pending timeline.
+
+**Operational note:** `deploy.js` fails on Node 26 (`invalid onError method` from the SDK's bundled fetch). `npx -y -p node@22 node functions/auto-assignment/scripts/deploy.js` works.
+
+## End-of-day cancel sweep: how to cancel unpicked orders at a cutoff (2026-11-28, not built)
+
+**Context:** the production seller cancels and refunds every order that was not picked by 9 pm CST. This app has no payments, so only the cancel half applies. It needs a trigger that fires with every app closed, which is the one thing Appwrite cron would have given us (disabled on this plan, see the arrival-timeout entry above).
+
+**Options:**
+1. **Lazy sweep** (on app open, or on any Function call, e.g. piggy-backed on `sweepArrivals`). Free and no new service. Weakness: nothing runs if nobody opens the app, so orders stay `pending` past the cutoff until someone does. Fine for a demo, wrong for a real cutoff.
+2. **External pinger** (cron-job.org, or a Cloudflare Worker cron trigger) calling a new HTTP action once a day, or every few minutes. The only option that works with all apps closed. Cost: a third service and one shared secret.
+3. **Upgrade the Appwrite plan or self-host.** Restores native cron. Overkill for this project.
+
+**Decision (2026-11-29):** no external pinger will be built. Free-tier platform limitation (no cron); this entry is the production design, and the demo uses option 1 only. **Original recommendation:** option 2, with option 1 as a free safety net (the same action also runs from `sweepArrivals`, so a stray open app catches a missed ping). The pattern already exists: a sweep is idempotent because the server's own clock decides what is overdue.
+
+**Store rules (from the owner, 2026-11-28):** same-day pickup orders must be placed by **7:30 pm**; orders placed for the next day are **never assigned on the current day**, even if the queue is empty. Consequence: at the 9 pm sweep, every order due *today* is either picked or cancelled, and a next-day order is never touched by tonight's sweep.
+
+**Shape of the build:**
+- New action `cancelUnpickedOrders`. It is not a user JWT action; it authenticates with a shared secret in a header or the body, compared in constant time, stored as a Function environment variable and in the pinger.
+- Cutoff computed on the server, not sent by the caller: 9 pm in the store's timezone (America/Chicago, via `Intl`, so daylight saving is handled). The sweep only runs when now is past it, so an early or repeated call is a no-op.
+- Which orders: `scheduledReadyTime` on today's store date (Chicago) and status `pending` or `assigned`. **`shopping` and later are left alone** (decided 2026-11-28): customers cannot cancel once fulfilment has begun, and cancelling at 9 pm would throw away picking work already done; the shopper finishes. Any order still `shopping` at 9 pm should surface to the owner instead of being cancelled silently.
+- Writes go through the same cancel write as `handleCancelOrder` (`status: 'cancelled'`, `claimLock: 0`), plus the shopper release below.
+
+**Two gaps this exposed in the app (fixed separately, 2026-11-28):**
+- Assignment had no same-day rule: `getNextOrderForAssignment` took the earliest `scheduledReadyTime` with no date filter, so an idle shopper was handed tomorrow's order. It now only considers orders due before the start of the next store day.
+- Checkout offered same-day slots up to 9 pm close with a 30 min prep, with no 7:30 pm order cutoff. After 7:30 pm it now offers only tomorrow's slots. Rush orders do not use the slot picker; the owner confirmed (2026-11-29) rush also stops at 7:30 pm, so the checkout hides the Rush toggle and rejects a rush submit after the cutoff (`isPastSameDayCutoff`, shared with the slot picker). Client-side only, like the slot check; the server does not re-check (see the client-trusted-time gap).
+
+**Gaps to settle before building:**
+- **Shopper release.** Found 2026-11-28: cancelling an `assigned` order set it `cancelled` but never cleared the shopper's `currentOrderId`/`claimLock`, no event handler reacts to `cancelled`, and the client does not clear it, so the shopper stayed stuck on a dead order. **Resolved for customers by a store rule instead of a fix:** a customer can cancel only while the order is `pending` (before a shopper is assigned); `cancelOrder` returns 409 otherwise and `OrderDetailScreen` only shows Cancel for `pending`. The gap **remains for the sweep**: it will cancel `assigned` orders, so it must release the shopper in the same transaction (capped order-lock decrement, `status: 'cancelled'`, shopper `currentOrderId: ''`/`claimLock: 0`; the shopper's resulting update event then lets the become-available handler give them the next order). A working version of that transaction was written inside `handleCancelOrder` in `1299bbf` and removed again in the next commit; copy it from there. Remaining customer-side race: a cancel that reads `pending` just before the Function assigns it can still overwrite the assignment (cancel's write is not lock-guarded); small window, left as is.
+- **Customer notice.** Customers should see why an order vanished ("cancelled - not picked in time"). Not designed.
+- ~~Whether rush orders also stop at 7:30 pm.~~ Yes (2026-11-29), built.
+
+**Not started:** nothing is built, deployed or tested. Building the pinger needs an account of yours.

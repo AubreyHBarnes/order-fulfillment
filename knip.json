@@ -1,0 +1,12 @@
+{
+  "entry": [
+    "functions/auto-assignment/src/main.js",
+    "functions/auto-assignment/scripts/**/*.js",
+    "scripts/*.js"
+  ],
+  "ignoreDependencies": [
+    "@babel/preset-env",
+    "react-native-vector-icons",
+    "@env"
+  ]
+}

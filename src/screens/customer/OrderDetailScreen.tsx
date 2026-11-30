@@ -13,7 +13,7 @@
  * 1. Display order status and timeline
  * 2. Show delivery/pickup location info
  * 3. Display order summary (items, total)
- * 4. Allow order cancellation (if pending/assigned)
+ * 4. Allow order cancellation (only while pending)
  * 5. Handle "I've Arrived" for pickup orders (NEW)
  *
  * WHY ALL IN ONE SCREEN?
@@ -273,7 +273,8 @@ const OrderDetailScreen: React.FC<OrderDetailScreenProps> = ({
   };
 
   const canCancelOrder = (orderStatus: string): boolean => {
-    return orderStatus === 'pending' || orderStatus === 'assigned';
+    // Store rule: once a shopper is assigned, the customer can no longer cancel
+    return orderStatus === 'pending';
   };
 
   const handleCancelOrder = () => {

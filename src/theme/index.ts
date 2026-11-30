@@ -148,15 +148,3 @@ export const getThemeFromMode = (
   return (systemColorScheme === 'dark' ? darkTheme : lightTheme) as AppTheme;
 };
 
-/**
- * isDarkTheme - Check if current theme is dark mode
- *
- * WHY THIS HELPER?
- * - Some components need to know light vs dark
- * - Cleaner than checking theme.dark everywhere
- * - Type-safe boolean return
- *
- * @param theme - Current theme object
- * @returns true if dark mode, false if light mode
- */
-export const isDarkTheme = (theme: AppTheme): boolean => theme.dark;

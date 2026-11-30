@@ -27,6 +27,7 @@ import {
   RefreshControl,
   TouchableOpacity,
   ListRenderItemInfo,
+  useWindowDimensions,
 } from 'react-native';
 import {
   Searchbar,
@@ -83,6 +84,7 @@ const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   // ============================================================
 
   const theme = useAppTheme();
+  const { fontScale } = useWindowDimensions();
 
   // ============================================================
   // STATE MANAGEMENT
@@ -286,6 +288,7 @@ const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
      * - Prevents unnecessary API call
      */
     if (query.trim() === '') {
+      setSelectedCategory('All'); // search cleared: back to the unfiltered list
       loadInitialData();
     }
   };
@@ -309,7 +312,7 @@ const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
     try {
       setLoading(true);
       setProducts([]); // Clear products to trigger loading state
-      setSelectedCategory('All'); // Reset category filter
+      setSelectedCategory(''); // No chip selected while showing search results
 
       const result = await searchProducts(searchQuery);
       if (result.success) {
@@ -363,7 +366,9 @@ const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
        * - This mirrors the logic in handleCategorySelect
        */
       let result;
-      if (selectedCategory === 'All') {
+      if (selectedCategory === '') {
+        result = await searchProducts(searchQuery); // search results are showing
+      } else if (selectedCategory === 'All') {
         result = await getAllProducts();
       } else {
         result = await getProductsByCategory(selectedCategory);
@@ -659,6 +664,9 @@ const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
              */
             onPress={() => handleCategorySelect(category)}
             style={styles.categoryChip}
+            // Paper's chip label has a fixed 24 lineHeight; scale it with the
+            // user's font size so large-font labels aren't clipped.
+            textStyle={{ lineHeight: Math.ceil(24 * fontScale) }}
             /**
              * WHY SELECTED STYLE?
              * - Different colors for active vs inactive
@@ -885,7 +893,7 @@ const styles = StyleSheet.create({
 
   // ===== CATEGORIES =====
   categoryContainer: {
-    height: 50,
+    minHeight: 50,
     flexGrow: 0,
     flexShrink: 0,
     /**
@@ -910,7 +918,7 @@ const styles = StyleSheet.create({
 
   categoryChip: {
     marginRight: 8,
-    height: 32,
+    minHeight: 32,
     /**
      * WHY marginRight?
      * - Space between chips

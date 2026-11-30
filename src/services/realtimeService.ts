@@ -105,14 +105,8 @@ export const subscribeToCustomerArrivals = (
   callback: (event: RealtimeEvent<CustomerArrival>) => void
 ): Unsubscribe => subscribeToChannel(customerArrivalsChannel, callback);
 
-export const isCreateEvent = (event: RealtimeEvent<unknown>): boolean =>
-  event.events.some((e) => e.endsWith('.create'));
-
 export const isUpdateEvent = (event: RealtimeEvent<unknown>): boolean =>
   event.events.some((e) => e.endsWith('.update'));
-
-export const isDeleteEvent = (event: RealtimeEvent<unknown>): boolean =>
-  event.events.some((e) => e.endsWith('.delete'));
 
 /**
  * Fires once on initial socket connect and again after every automatic

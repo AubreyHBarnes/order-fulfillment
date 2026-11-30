@@ -46,6 +46,7 @@
  * only ever marks a shopper unavailable or retries a reassignment
  * search, both idempotent no-ops once nothing stale remains to find.
  */
+import { startOfNextStoreDay } from './storeDay.js';
 import { Client, Databases, TablesDB, Query, Account, Teams, ID, Permission, Role } from 'node-appwrite';
 import {
   handleStartTrip,
@@ -100,6 +101,9 @@ async function getNextOrderForAssignment(databases) {
   const res = await databases.listDocuments(DATABASE_ID, ORDERS_COLLECTION_ID, [
     Query.equal('status', 'pending'),
     Query.equal('shopperID', ''),
+    // Store rule: a next-day order is never assigned today, even if the
+    // queue is otherwise empty (see storeDay.js).
+    Query.lessThan('scheduledReadyTime', startOfNextStoreDay().toISOString()),
     Query.orderAsc('scheduledReadyTime'),
     Query.limit(1),
   ]);
@@ -439,6 +443,19 @@ async function reassignStuckArrival(databases, order, log) {
     return;
   }
 
+  // Overlapping sweeps (shopper modal retries + customer backstop) can both
+  // reach here for the same arrival. Re-read just before writing: if a
+  // concurrent run already reassigned it, notifiedShopperAt moved (or the
+  // arrival left 'waiting'), so this run stands down.
+  // ponytail: read-then-write, not atomic - the window is one round trip
+  // and a double run picks the same shopper, so it's idempotent in practice.
+  // A truly atomic claim needs a claimLock column on CustomerArrivals.
+  const fresh = await databases.getDocument(DATABASE_ID, CUSTOMER_ARRIVALS_COLLECTION_ID, arrival.$id);
+  if (fresh.status !== 'waiting' || fresh.notifiedShopperAt !== arrival.notifiedShopperAt) {
+    log(`Arrival ${arrival.$id}: already reassigned by a concurrent run - skipping`);
+    return;
+  }
+
   await databases.updateDocument(DATABASE_ID, ORDERS_COLLECTION_ID, order.$id, {
     shopperID: nextShopper.shopperID,
     autoAssigned: true,
@@ -471,6 +488,11 @@ async function reassignStuckArrival(databases, order, log) {
  * 'pending'" in handleOrderReleased below, so nothing re-processes it.
  */
 async function handleNewOrderPlacement(databases, order, log) {
+  // Store rule (same as getNextOrderForAssignment): never assign a next-day order today.
+  if (new Date(order.scheduledReadyTime) >= startOfNextStoreDay()) {
+    log(`Order ${order.$id}: due on a later store day - left pending`);
+    return;
+  }
   const outcome = await assignToIdleShopper(databases, order.$id, log);
   if (outcome !== 'no_shopper') {
     return;
@@ -1223,7 +1245,9 @@ async function handleCancelOrder(databases, caller, payload, log) {
   if (order.customerID !== caller.$id) {
     return { status: 403, body: { ok: false, error: 'This order does not belong to you' } };
   }
-  if (order.status !== 'pending' && order.status !== 'assigned') {
+  // Store rule: a customer can cancel only until a shopper is assigned. This
+  // also means a customer cancel never has a shopper to release.
+  if (order.status !== 'pending') {
     return { status: 409, body: { ok: false, error: 'This order can no longer be cancelled' } };
   }
 
@@ -1492,6 +1516,13 @@ async function handleHttpAction(databases, payload, log) {
       return await handleOnMyWay(databases, caller, payload, log);
     case 'createOrder':
       return await handleCreateOrder(databases, caller, payload, log);
+    case 'sweepArrivals':
+      // Client-driven stand-in for the cron schedule this plan doesn't
+      // allow (nor scheduled executions - both rejected live, 2026-11-28).
+      // Any signed-in caller may trigger it: it only acts on arrivals the
+      // server's own clock says are overdue, so extra calls are no-ops.
+      await handleScheduledSweep(databases, log);
+      return { status: 200, body: { ok: true } };
     default:
       return { status: 400, body: { ok: false, error: `Unknown action: ${payload.action}` } };
   }
