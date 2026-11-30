@@ -19,9 +19,10 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, Modal, Pressable } from 'react-native';
-import { Text, Icon, Button } from 'react-native-paper';
+import { View, StyleSheet } from 'react-native';
+import { Button } from 'react-native-paper';
 import { useAppTheme } from '../../theme';
+import ModalCard, { Details, OrderId, DetailText } from './ModalCard';
 import type { ArrivalNotificationModalProps } from '../../types';
 
 // Mirrors ARRIVAL_TIMEOUT_MS in functions/auto-assignment/src/main.js.
@@ -67,148 +68,64 @@ const ArrivalNotificationModal: React.FC<ArrivalNotificationModalProps> = ({
     return () => clearInterval(id);
   }, [visible, unavailable, deadline]);
 
-  const dynamicStyles = {
-    modalOverlay: {
-      backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    },
-    card: {
-      backgroundColor: theme.colors.surface,
-    },
-    title: {
-      color: theme.colors.onSurface,
-    },
-    orderId: {
-      color: theme.colors.primary,
-    },
-    detailText: {
-      color: theme.custom.textSecondary,
-    },
-  };
-
   return (
-    <Modal visible={visible} transparent={true} animationType="fade">
-      <Pressable style={[styles.modalOverlay, dynamicStyles.modalOverlay]}>
-        <Pressable onPress={() => {}} style={[styles.card, dynamicStyles.card]}>
-          <View style={styles.iconRow}>
-            <Icon
-              source={unavailable ? 'alert-circle-outline' : 'account-check'}
-              size={40}
-              color={theme.colors.primary}
-            />
-          </View>
+    <ModalCard
+      visible={visible}
+      icon={unavailable ? 'alert-circle-outline' : 'account-check'}
+      iconColor={theme.colors.primary}
+      title={unavailable ? 'No Longer Available' : 'Customer Has Arrived'}
+    >
+      {unavailable && (
+        <Details>
+          <DetailText>
+            This hand-off is no longer available, or the order is no longer assigned to you.
+          </DetailText>
+        </Details>
+      )}
 
-          <Text variant="titleLarge" style={[styles.title, dynamicStyles.title]}>
-            {unavailable ? 'No Longer Available' : 'Customer Has Arrived'}
-          </Text>
+      {!unavailable && arrival && (
+        <Details>
+          <OrderId>#{arrival.shortOrderId}</OrderId>
+          <DetailText>{arrival.customerName}</DetailText>
+          {arrival.vehicleDescription && <DetailText>{arrival.vehicleDescription}</DetailText>}
+          {arrival.notes && <DetailText>{arrival.notes}</DetailText>}
+        </Details>
+      )}
 
-          {unavailable && (
-            <View style={styles.detailsBlock}>
-              <Text variant="bodyMedium" style={[styles.detailText, dynamicStyles.detailText]}>
-                This hand-off is no longer available, or the order is no longer assigned to you.
-              </Text>
-            </View>
-          )}
+      {!unavailable && secondsLeft !== null && (
+        <DetailText style={styles.countdown}>
+          {secondsLeft > 0
+            ? `Respond within ${secondsLeft}s or this goes to another shopper`
+            : 'Time expired - reassigning...'}
+        </DetailText>
+      )}
 
-          {!unavailable && arrival && (
-            <View style={styles.detailsBlock}>
-              <Text variant="titleMedium" style={[styles.orderId, dynamicStyles.orderId]}>
-                #{arrival.shortOrderId}
-              </Text>
-              <Text variant="bodyMedium" style={[styles.detailText, dynamicStyles.detailText]}>
-                {arrival.customerName}
-              </Text>
-              {arrival.vehicleDescription && (
-                <Text variant="bodyMedium" style={[styles.detailText, dynamicStyles.detailText]}>
-                  {arrival.vehicleDescription}
-                </Text>
-              )}
-              {arrival.notes && (
-                <Text variant="bodyMedium" style={[styles.detailText, dynamicStyles.detailText]}>
-                  {arrival.notes}
-                </Text>
-              )}
-            </View>
-          )}
-
-          {!unavailable && secondsLeft !== null && (
-            <Text variant="bodyMedium" style={[styles.countdown, dynamicStyles.detailText]}>
-              {secondsLeft > 0
-                ? `Respond within ${secondsLeft}s or this goes to another shopper`
-                : 'Time expired - reassigning...'}
-            </Text>
-          )}
-
-          {unavailable ? (
-            <Button mode="contained" onPress={onDismissUnavailable} style={styles.button}>
-              OK
-            </Button>
-          ) : (
-          <View style={styles.buttonRow}>
-            <Button
-              mode="outlined"
-              onPress={onDecline}
-              loading={declineLoading}
-              disabled={declineLoading}
-              style={styles.button}
-            >
-              Unavailable
-            </Button>
-            <Button
-              mode="contained"
-              onPress={onAccept}
-              disabled={declineLoading}
-              style={styles.button}
-            >
-              Hand Off Order
-            </Button>
-          </View>
-          )}
-        </Pressable>
-      </Pressable>
-    </Modal>
+      {unavailable ? (
+        <Button mode="contained" onPress={onDismissUnavailable} style={styles.button}>
+          OK
+        </Button>
+      ) : (
+        <View style={styles.buttonRow}>
+          <Button
+            mode="outlined"
+            onPress={onDecline}
+            loading={declineLoading}
+            disabled={declineLoading}
+            style={styles.button}
+          >
+            Unavailable
+          </Button>
+          <Button mode="contained" onPress={onAccept} disabled={declineLoading} style={styles.button}>
+            Hand Off Order
+          </Button>
+        </View>
+      )}
+    </ModalCard>
   );
 };
 
 const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 16,
-    padding: 24,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-  },
-  iconRow: {
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  title: {
-    fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  detailsBlock: {
-    alignItems: 'center',
-    marginBottom: 24,
-    gap: 4,
-  },
-  detailText: {
-    textAlign: 'center',
-  },
-  orderId: {
-    fontWeight: '700',
-  },
   countdown: {
-    textAlign: 'center',
     marginBottom: 16,
   },
   // Stacked, not side by side: two flex:1 buttons in a 340px card left

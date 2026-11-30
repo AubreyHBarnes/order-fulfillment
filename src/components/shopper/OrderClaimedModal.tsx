@@ -22,9 +22,10 @@
  */
 
 import React from 'react';
-import { View, StyleSheet, Modal, Pressable } from 'react-native';
-import { Text, Icon, Button } from 'react-native-paper';
+import { StyleSheet } from 'react-native';
+import { Button } from 'react-native-paper';
 import { useAppTheme } from '../../theme';
+import ModalCard, { Details, OrderId, DetailText } from './ModalCard';
 import type { OrderClaimedModalProps } from '../../types';
 
 const OrderClaimedModal: React.FC<OrderClaimedModalProps> = ({
@@ -36,107 +37,35 @@ const OrderClaimedModal: React.FC<OrderClaimedModalProps> = ({
   const theme = useAppTheme();
   const isSwap = !!releasedShortOrderId;
 
-  const dynamicStyles = {
-    modalOverlay: {
-      backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    },
-    card: {
-      backgroundColor: theme.colors.surface,
-    },
-    title: {
-      color: theme.colors.onSurface,
-    },
-    orderId: {
-      color: theme.colors.primary,
-    },
-    detailText: {
-      color: theme.custom.textSecondary,
-    },
-  };
-
   return (
-    <Modal visible={visible} transparent={true} animationType="fade" onRequestClose={onContinue}>
-      <Pressable style={[styles.modalOverlay, dynamicStyles.modalOverlay]}>
-        <Pressable onPress={() => {}} style={[styles.card, dynamicStyles.card]}>
-          <View style={styles.iconRow}>
-            <Icon
-              source={isSwap ? 'swap-horizontal-circle' : 'cart-check'}
-              size={40}
-              color={theme.colors.primary}
-            />
-          </View>
+    <ModalCard
+      visible={visible}
+      icon={isSwap ? 'swap-horizontal-circle' : 'cart-check'}
+      iconColor={theme.colors.primary}
+      title={isSwap ? 'Order Swapped' : 'Order Claimed'}
+      onRequestClose={onContinue}
+    >
+      <Details>
+        <OrderId>#{shortOrderId}</OrderId>
+        <DetailText>is now your current order.</DetailText>
+        {isSwap && (
+          <DetailText style={styles.releasedText}>
+            Order #{releasedShortOrderId} was released back to the queue - any progress on it is
+            kept for whoever picks it up next.
+          </DetailText>
+        )}
+      </Details>
 
-          <Text variant="titleLarge" style={[styles.title, dynamicStyles.title]}>
-            {isSwap ? 'Order Swapped' : 'Order Claimed'}
-          </Text>
-
-          <View style={styles.detailsBlock}>
-            <Text variant="titleMedium" style={[styles.orderId, dynamicStyles.orderId]}>
-              #{shortOrderId}
-            </Text>
-            <Text variant="bodyMedium" style={[styles.detailText, dynamicStyles.detailText]}>
-              is now your current order.
-            </Text>
-            {isSwap && (
-              <Text
-                variant="bodyMedium"
-                style={[styles.detailText, styles.releasedText, dynamicStyles.detailText]}
-              >
-                Order #{releasedShortOrderId} was released back to the queue - any progress on it
-                is kept for whoever picks it up next.
-              </Text>
-            )}
-          </View>
-
-          <Button mode="contained" onPress={onContinue}>
-            Start Shopping
-          </Button>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      <Button mode="contained" onPress={onContinue}>
+        Start Shopping
+      </Button>
+    </ModalCard>
   );
 };
 
 const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 16,
-    padding: 24,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-  },
-  iconRow: {
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  title: {
-    fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  detailsBlock: {
-    alignItems: 'center',
-    marginBottom: 24,
-    gap: 4,
-  },
-  detailText: {
-    textAlign: 'center',
-  },
   releasedText: {
     marginTop: 8,
-  },
-  orderId: {
-    fontWeight: '700',
   },
 });
 
