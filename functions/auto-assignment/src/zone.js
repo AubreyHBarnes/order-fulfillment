@@ -54,7 +54,7 @@ export function distanceToZoneMeters(lat, lng, polygon) {
 }
 
 /** Straight-line meters between two lat/lng points (haversine). */
-export function distanceMeters(lat1, lng1, lat2, lng2) {
+function distanceMeters(lat1, lng1, lat2, lng2) {
   const rad = Math.PI / 180;
   const a =
     Math.sin(((lat2 - lat1) * rad) / 2) ** 2 +
