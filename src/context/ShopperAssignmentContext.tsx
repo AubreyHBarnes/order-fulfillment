@@ -78,8 +78,6 @@ import React, {
   type ReactNode,
 } from 'react';
 import { Alert } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { getShopperStatus } from '../services/shopperStatusService';
 import { getOrderById, getNextOrderForAssignment } from '../services/orderService';
 import { getUserProfileById, getCustomerDisplayName } from '../services/userService';
@@ -99,6 +97,9 @@ import {
 } from '../services/realtimeService';
 import OrderInterruptedModal from '../components/shopper/OrderInterruptedModal';
 import UrgentOrderToast from '../components/shopper/UrgentOrderToast';
+import GatherAlertToast from '../components/shopper/GatherAlertToast';
+import { isFreshGatherAlert } from '../utils/gatherAlert';
+import { isNewArrivalNotice } from '../utils/arrivalNotice';
 import NewAssignmentModal from '../components/shopper/NewAssignmentModal';
 import ArrivalNotificationModal from '../components/shopper/ArrivalNotificationModal';
 import type {
@@ -107,7 +108,6 @@ import type {
   CustomerArrival,
   TaskCardData,
   ArrivalNotificationData,
-  ShopperStackParamList,
 } from '../types';
 
 const formatDueTime = (scheduledReadyTime: string): string =>
@@ -194,7 +194,6 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
   shopperId,
   children,
 }) => {
-  const navigation = useNavigation<NativeStackNavigationProp<ShopperStackParamList>>();
 
   const [interruptedOrder, setInterruptedOrder] = useState<Order | null>(null);
 
@@ -214,6 +213,11 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
    * shopperId - see handleArrivalEvent.
    */
   const [pendingArrival, setPendingArrivalState] = useState<ArrivalNotificationData | null>(null);
+  // Gather alert (customer ~90s out): the toast text, and the orders already announced so a
+  // replayed or repeated realtime event never raises a second toast for the same order.
+  const [gatherAlertMessage, setGatherAlertMessage] = useState<string | null>(null);
+  const seenGatherAlertsRef = useRef<Set<string>>(new Set());
+  const seenArrivalNoticesRef = useRef<Set<string>>(new Set());
   const [declineArrivalLoading, setDeclineArrivalLoading] = useState(false);
   // The shown arrival was deleted/completed/reassigned out from under the
   // modal: keep it up but swap its content for a "no longer available" notice.
@@ -485,8 +489,22 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
      * shopper's own current order itself changing (e.g. its due time,
      * though that's rare in practice).
      */
+    const announceGatherAlert = async (order: Order): Promise<void> => {
+      const customerResult = await getUserProfileById(order.customerID);
+      setGatherAlertMessage(
+        `${getCustomerDisplayName(customerResult.data)} is about a minute away ` +
+          `(order #${generateShortOrderId(order.$id)}). Bring it out.`
+      );
+    };
+
     const handleOrderEvent = (event: RealtimeEvent<Order>): void => {
       const order = event.payload;
+      // Before the current-order guard below: a shopper whose order is already ready usually has
+      // no current order, which is exactly when this alert matters.
+      if (isFreshGatherAlert(order, shopperId, seenGatherAlertsRef.current)) {
+        seenGatherAlertsRef.current.add(order.$id);
+        announceGatherAlert(order);
+      }
       const shown = pendingArrivalRef.current;
       if (shown && order.$id === shown.orderId && (order.shopperID !== shopperId || order.status === 'cancelled')) {
         markArrivalUnavailable();
@@ -550,6 +568,10 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
         }
         return;
       }
+      // After the ownership check so a notice for someone else's order isn't burned.
+      if (!isNewArrivalNotice(arrival, seenArrivalNoticesRef.current)) {
+        return;
+      }
       setArrivalUnavailable(false);
       const customerResult = await getUserProfileById(arrival.customerID);
       setPendingArrival({
@@ -590,9 +612,10 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
   /**
    * Accept the arrival hand-off: acknowledges it (status -> 'in_progress',
    * so it stays visible in Customer Check-ins - see arrivalService.ts's
-   * getActiveArrivals) and navigates there so the shopper can complete
-   * the physical hand-off ("Hand Off Order") once they've actually
-   * brought the order out. Doesn't touch Order.shopperID - accepting
+   * getActiveArrivals). Deliberately does NOT navigate: it used to jump to
+   * Customer Check-ins and discard whatever screen the shopper was on;
+   * they open it themselves to complete the physical hand-off ("Hand Off
+   * Order") once they've actually brought the order out. Doesn't touch Order.shopperID - accepting
    * keeps this shopper as the one responsible, only declining or timing
    * out hands it to someone else. Verified and written server-side now
    * (docs/DECISIONS.md's "Permission tightening" entry) - the Function
@@ -624,7 +647,6 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
       return;
     }
     setPendingArrival(null);
-    navigation.navigate('CustomerCheckIns');
   };
 
   /**
@@ -737,6 +759,7 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
         dueTime={urgentOrderDueTime}
         onDismiss={dismissUrgentOrderToast}
       />
+      <GatherAlertToast message={gatherAlertMessage} onDismiss={() => setGatherAlertMessage(null)} />
       <NewAssignmentModal
         visible={!!pendingAssignment}
         task={pendingAssignment?.taskData ?? null}

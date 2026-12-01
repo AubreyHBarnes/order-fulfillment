@@ -66,7 +66,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { sweepArrivals } from '../../services/functionActionService';
-import { StyleSheet, Alert } from 'react-native';
+import { StyleSheet, Alert, View } from 'react-native';
 import { Card, Text, Button, TextInput, ActivityIndicator } from 'react-native-paper';
 import { useAppTheme } from '../../theme';
 import {
@@ -105,6 +105,11 @@ interface ArrivalNotificationCardProps {
  * - Self-documenting possible states
  */
 type ArrivalState = 'loading' | 'not_arrived' | 'submitting' | 'arrived' | 'error';
+
+// The live CustomerArrivals.parkingSpot attribute is an integer constrained to 1-5
+const PARKING_SPOTS = ['1', '2', '3', '4', '5'];
+// Lot full, customer is circling/waiting. No schema slot for this, so it travels in `notes`
+const NO_SPOT = 'none';
 
 // ============================================================
 // COMPONENT
@@ -246,7 +251,13 @@ const ArrivalNotificationCard: React.FC<ArrivalNotificationCardProps> = ({
       arrivedAt: new Date().toISOString(),
       status: 'waiting',
       vehicleDescription: vehicleDescription.trim() || undefined,
-      parkingSpot: parkingSpot.trim() || undefined,
+      // 'none' has no integer; recordArrival defaults the required field and `notes` carries the truth
+      parkingSpot: parkingSpot && parkingSpot !== NO_SPOT ? parkingSpot : undefined,
+      notes: !parkingSpot
+        ? undefined
+        : parkingSpot === NO_SPOT
+          ? 'No spot available, waiting in the lot'
+          : `Spot ${parkingSpot}`,
     });
 
     if (result.success && result.data) {
@@ -465,17 +476,33 @@ const ArrivalNotificationCard: React.FC<ArrivalNotificationCardProps> = ({
           maxLength={100}
         />
 
-        {/* Optional: Parking Spot Input */}
-        <TextInput
-          label="Parking Spot (optional)"
-          placeholder="e.g., Spot 5, Near entrance"
-          value={parkingSpot}
-          onChangeText={setParkingSpot}
-          mode="outlined"
-          style={[styles.input, dynamicStyles.inputBackground]}
-          dense
-          maxLength={50}
-        />
+        {/* Parking spot: tap 1-5 (the schema's range) instead of typing free text */}
+        <Text variant="labelLarge" style={[styles.spotLabel, dynamicStyles.subtitle]}>
+          Parking spot (optional)
+        </Text>
+        {/* Tapping the selected button again clears it. SegmentedButtons overflowed: min width x6 > card */}
+        <View style={styles.spotRow}>
+          {PARKING_SPOTS.map((n) => (
+            <Button
+              key={n}
+              mode={parkingSpot === n ? 'contained' : 'outlined'}
+              onPress={() => setParkingSpot(parkingSpot === n ? '' : n)}
+              style={styles.spotButton}
+              contentStyle={styles.spotButtonContent}
+              accessibilityLabel={`Parking spot ${n}`}
+            >
+              {n}
+            </Button>
+          ))}
+        </View>
+        <Button
+          mode={parkingSpot === NO_SPOT ? 'contained' : 'outlined'}
+          onPress={() => setParkingSpot(parkingSpot === NO_SPOT ? '' : NO_SPOT)}
+          style={styles.input}
+          icon="car-off"
+        >
+          No spot available
+        </Button>
 
         {/* I've Arrived Button */}
         <Button
@@ -565,6 +592,22 @@ const styles = StyleSheet.create({
   },
   input: {
     marginBottom: 12,
+  },
+  spotLabel: {
+    marginBottom: 6,
+  },
+  spotRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 8,
+  },
+  // minWidth 0 overrides Paper's 64dp default so five fit in the card
+  spotButton: {
+    flex: 1,
+    minWidth: 0,
+  },
+  spotButtonContent: {
+    paddingHorizontal: 0,
   },
   button: {
     marginTop: 8,

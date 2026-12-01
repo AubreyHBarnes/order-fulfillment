@@ -13,7 +13,7 @@
  * that shows up in field tests.
  */
 import { ID, Permission, Query, Role } from 'node-appwrite';
-import { DEFAULT_ZONE_RULES, evaluateReading } from './zone.js';
+import { DEFAULT_ZONE_RULES, evaluateEta, evaluateReading } from './zone.js';
 
 // `env` alias: the app's babel dotenv plugin would inline `process.env.X` reads under Jest
 const env = process.env;
@@ -82,6 +82,25 @@ export async function handleStartTrip(databases, caller, payload, log) {
   return { status: 200, body: { ok: true, tripId: trip.$id } };
 }
 
+/**
+ * Manual "I'm on my way" for a customer whose location can't be shared. Stamps Orders.onMyWayAt,
+ * a heads-up for the shopper with no location in it. Never touches gatherAlertAt: only a measured
+ * ETA fires the gather alert (docs/DECISIONS.md, "Gather alert by ETA", point 4).
+ */
+export async function handleOnMyWay(databases, caller, payload, log) {
+  const { orderId } = payload;
+  if (!orderId) return fail(400, 'orderId is required');
+  const order = await databases.getDocument(IDS.db, IDS.orders, orderId).catch(() => null);
+  if (!order) return fail(404, 'Order not found');
+  if (order.customerID !== caller.$id) return fail(403, 'This order is not yours');
+  if (TERMINAL_ORDER_STATUSES.includes(order.status)) return fail(409, 'Order is already finished');
+  if (!order.onMyWayAt) {
+    await databases.updateDocument(IDS.db, IDS.orders, orderId, { onMyWayAt: new Date().toISOString() });
+    log(`onMyWay: order ${orderId}`);
+  }
+  return { status: 200, body: { ok: true } };
+}
+
 /** The server creates the arrival itself - same shape as arrivalService.recordArrival. */
 async function createArrivalOnce(databases, trip, nowIso) {
   const existing = await databases.listDocuments(IDS.db, IDS.arrivals, [
@@ -100,6 +119,14 @@ async function createArrivalOnce(databases, trip, nowIso) {
     vehicleDescription: '',
     notes: 'Auto check-in (arrived at pickup area)',
   });
+}
+
+/** The shopper-visible half of the gather alert: a timestamp on the order, no location. */
+async function stampGatherAlert(databases, orderId, atIso, log) {
+  const order = await databases.getDocument(IDS.db, IDS.orders, orderId).catch(() => null);
+  if (!order || order.gatherAlertAt) return; // already stamped (retry) or order gone
+  await databases.updateDocument(IDS.db, IDS.orders, orderId, { gatherAlertAt: atIso });
+  log(`gather alert: order ${orderId} customer is ~90s out`);
 }
 
 /** reportLocation - one reading in, one decision out. Arrival is concluded here, never by the client. */
@@ -132,6 +159,29 @@ export async function handleReportLocation(databases, caller, payload, log) {
     insideCount: result.insideCount,
     distanceMeters: Math.round(result.distanceMeters),
   };
+
+  // Gather alert: how soon will this customer arrive? State lives on the trip row. Columns added
+  // after a row exists read as null, hence `??`. Arrival (below) supersedes the alert.
+  let gather = false;
+  if (trip.status === 'active' && !result.arrived) {
+    const eta = evaluateEta(
+      {
+        smoothedSpeed: trip.smoothedSpeed ?? undefined,
+        prevDistance: trip.etaDistance ?? undefined,
+        underCount: trip.etaUnderCount ?? 0,
+        alerted: !!trip.gatherAlertAt,
+      },
+      result
+    );
+    // Untrusted fixes return the state unchanged; only write what the ETA actually tracks.
+    if (eta.state.smoothedSpeed !== undefined) update.smoothedSpeed = eta.state.smoothedSpeed;
+    if (eta.state.prevDistance !== undefined) update.etaDistance = eta.state.prevDistance;
+    update.etaUnderCount = eta.state.underCount;
+    if (eta.fire) {
+      gather = true;
+      update.gatherAlertAt = new Date(now).toISOString();
+    }
+  }
   if (result.last && result.last.reportedAt === now) {
     // only trusted fixes move the pin; ignored ones keep the previous position
     Object.assign(update, { lat: lat, lng: lng, accuracy, reportedAt: new Date(now).toISOString() });
@@ -139,8 +189,11 @@ export async function handleReportLocation(databases, caller, payload, log) {
 
   // Already arrived: keep the pin current for the staff map, nothing else to decide.
   if (trip.status === 'arrived' || !result.arrived) {
+    // Tell the shopper before the trip row records the alert: if this order write fails, the trip
+    // is still un-alerted and the next reading retries. The order is only stamped once.
+    if (gather) await stampGatherAlert(databases, trip.orderID, update.gatherAlertAt, log);
     await databases.updateDocument(IDS.db, IDS.trips, trip.$id, update);
-    return { status: 200, body: { ok: true, decision: result.decision, distanceMeters: update.distanceMeters, arrived: trip.status === 'arrived' } };
+    return { status: 200, body: { ok: true, decision: result.decision, distanceMeters: update.distanceMeters, arrived: trip.status === 'arrived', gather } };
   }
 
   // Arrival: create the arrival first (guarded against duplicates), then flip the trip and open

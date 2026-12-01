@@ -22,7 +22,7 @@ jest.mock('node-appwrite', () => ({
   },
 }));
 
-const { handleStartTrip, handleReportLocation, handleEndTrip, endTripsForOrder } = require('../functions/auto-assignment/src/trips.js');
+const { handleStartTrip, handleReportLocation, handleEndTrip, handleOnMyWay, endTripsForOrder } = require('../functions/auto-assignment/src/trips.js');
 
 const M_PER_DEG = (Math.PI * 6371000) / 180;
 const at = (east, north) => ({ lat: 40 + north / M_PER_DEG, lng: -100 + east / (M_PER_DEG * Math.cos((40 * Math.PI) / 180)) });
@@ -125,4 +125,61 @@ test('endTripsForOrder closes active trips when the hand-off completes', async (
   const { body } = await handleStartTrip(db, customer, { orderId: 'o1' }, log);
   await endTripsForOrder(db, 'o1', log);
   expect(db.tables.trips[body.tripId].status).toBe('ended');
+});
+
+describe('gather alert', () => {
+  const approach = [-720, -630, -540, -450, -360]; // 6 m/s, one reading per call; fires on the 4th
+
+  test('stamps the order once when the ETA is under 90s, and records state on the trip', async () => {
+    const db = fakeDb(seed());
+    const { body } = await handleStartTrip(db, customer, { orderId: 'o1' }, log);
+    const fired = [];
+    for (const e of approach) fired.push((await report(db, body.tripId, e, 20, { speed: 6 })).body.gather);
+    expect(fired).toEqual([false, false, false, true, false]);
+    const stamp = db.tables.orders.o1.gatherAlertAt;
+    expect(typeof stamp).toBe('string');
+    expect(db.tables.trips[body.tripId]).toMatchObject({ gatherAlertAt: stamp, etaUnderCount: 2 });
+    await report(db, body.tripId, -270, 20, { speed: 6 });
+    expect(db.tables.orders.o1.gatherAlertAt).toBe(stamp); // never restamped
+  });
+
+  test('a stopped customer and an immediate arrival do not alert', async () => {
+    const stopped = fakeDb(seed());
+    const t1 = (await handleStartTrip(stopped, customer, { orderId: 'o1' }, log)).body.tripId;
+    for (let i = 0; i < 6; i++) await report(stopped, t1, -200, 20, { speed: 0 });
+    expect(stopped.tables.orders.o1.gatherAlertAt).toBeUndefined();
+
+    const arriving = fakeDb(seed());
+    const t2 = (await handleStartTrip(arriving, customer, { orderId: 'o1' }, log)).body.tripId;
+    await report(arriving, t2, -50, 20, { speed: 3 });
+    expect((await report(arriving, t2, -10, 20, { speed: 3 })).body.arrived).toBe(true);
+    expect(arriving.tables.orders.o1.gatherAlertAt).toBeUndefined();
+  });
+
+  test('an order already stamped (a retried write) keeps its original timestamp', async () => {
+    const db = fakeDb(seed());
+    db.tables.orders.o1.gatherAlertAt = 'earlier';
+    const { body } = await handleStartTrip(db, customer, { orderId: 'o1' }, log);
+    for (const e of approach) await report(db, body.tripId, e, 20, { speed: 6 });
+    expect(db.tables.orders.o1.gatherAlertAt).toBe('earlier');
+    expect(db.tables.trips[body.tripId].gatherAlertAt).toBeDefined();
+  });
+});
+
+describe('manual on my way', () => {
+  test('stamps onMyWayAt once, never gatherAlertAt', async () => {
+    const db = fakeDb(seed());
+    expect((await handleOnMyWay(db, customer, { orderId: 'o1' }, log)).status).toBe(200);
+    const first = db.tables.orders.o1.onMyWayAt;
+    expect(first).toBeTruthy();
+    await handleOnMyWay(db, customer, { orderId: 'o1' }, log);
+    expect(db.tables.orders.o1.onMyWayAt).toBe(first);
+    expect(db.tables.orders.o1.gatherAlertAt).toBeUndefined();
+  });
+  test("rejects someone else's order and a finished one", async () => {
+    const db = fakeDb(seed());
+    expect((await handleOnMyWay(db, { $id: 'other' }, { orderId: 'o1' }, log)).status).toBe(403);
+    db.tables.orders.o1.status = 'completed';
+    expect((await handleOnMyWay(db, customer, { orderId: 'o1' }, log)).status).toBe(409);
+  });
 });
