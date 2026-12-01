@@ -26,9 +26,11 @@ const UNSPLASH_URL = 'https://unsplash.com/?utm_source=GroceryFulfillmentApp&utm
 interface ProductImageProps {
   product: Product;
   size: number;
+  // false when the image sits flush on top of a card body (customer product card)
+  roundBottom?: boolean;
 }
 
-const ProductImage: React.FC<ProductImageProps> = ({ product, size }) => {
+const ProductImage: React.FC<ProductImageProps> = ({ product, size, roundBottom = true }) => {
   const theme = useAppTheme();
   const [creditVisible, setCreditVisible] = useState(false);
 
@@ -42,6 +44,7 @@ const ProductImage: React.FC<ProductImageProps> = ({ product, size }) => {
     <View
       style={[
         styles.container,
+        !roundBottom && styles.flatBottom,
         { width: size, height: size, backgroundColor: theme.colors.surfaceVariant },
       ]}
     >
@@ -110,6 +113,11 @@ const ProductImage: React.FC<ProductImageProps> = ({ product, size }) => {
 const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
+    borderRadius: 5,
+  },
+  flatBottom: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
   },
   image: {
     width: '100%',

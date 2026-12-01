@@ -96,7 +96,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onPress }) => {
         accessibilityLabel={`${product.name}, ${formatPrice(product.price)}`}
         accessibilityHint="Double tap to view product details"
       >
-        <ProductImage product={product} size={CARD_WIDTH} />
+        <ProductImage product={product} size={CARD_WIDTH} roundBottom={false} />
         <Card.Content style={styles.content}>
           {/* Product Name */}
           <View style={styles.header}>

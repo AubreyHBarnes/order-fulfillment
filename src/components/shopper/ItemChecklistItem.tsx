@@ -14,10 +14,18 @@
  */
 
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Card, Text, IconButton, Button, Chip } from 'react-native-paper';
-import { useAppTheme, fontFamilies, minTouchTarget, radius, spacing, tabularNums } from '../../theme';
+import {
+  useAppTheme,
+  fontFamilies,
+  minTouchTarget,
+  radius,
+  spacing,
+  tabularNums,
+} from '../../theme';
 import { formatPrice } from '../../services/productService';
+import ProductImage from '../common/ProductImage';
 import type { ItemChecklistItemProps } from '../../types';
 
 const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
@@ -32,6 +40,11 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
 }) => {
   const theme = useAppTheme();
   const productName = product?.name ?? 'Unknown Product';
+
+  // Image column is 40% of the card's inner width (screen minus the card's
+  // outer margins and Card.Content's 16px padding on each side).
+  const { width: screenWidth } = useWindowDimensions();
+  const imageSize = Math.floor((screenWidth - spacing.lg * 2 - 32) * 0.4);
 
   const dynamicStyles = {
     card: {
@@ -74,7 +87,10 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
   const renderStatusChip = (): React.ReactElement | null => {
     if (issue?.kind === 'oos') {
       return (
-        <Chip style={[styles.chip, dynamicStyles.oosChip]} textStyle={dynamicStyles.oosChipText}>
+        <Chip
+          style={[styles.chip, dynamicStyles.oosChip]}
+          textStyle={dynamicStyles.oosChipText}
+        >
           Out of Stock
         </Chip>
       );
@@ -86,7 +102,7 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
             style={[styles.chip, dynamicStyles.pendingChip]}
             textStyle={dynamicStyles.pendingChipText}
           >
-            Awaiting customer approval
+            Awaiting approval
           </Chip>
         );
       }
@@ -101,14 +117,20 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
         );
       }
       return (
-        <Chip style={[styles.chip, dynamicStyles.oosChip]} textStyle={dynamicStyles.oosChipText}>
+        <Chip
+          style={[styles.chip, dynamicStyles.oosChip]}
+          textStyle={dynamicStyles.oosChipText}
+        >
           Substitute rejected
         </Chip>
       );
     }
     if (pickedQty >= orderedQty && orderedQty > 0) {
       return (
-        <Chip style={[styles.chip, dynamicStyles.foundChip]} textStyle={dynamicStyles.foundChipText}>
+        <Chip
+          style={[styles.chip, dynamicStyles.foundChip]}
+          textStyle={dynamicStyles.foundChipText}
+        >
           Found
         </Chip>
       );
@@ -136,48 +158,84 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
     <Card style={[styles.card, dynamicStyles.card]} elevation={1}>
       <Card.Content>
         <View style={styles.headerRow}>
-          <View style={styles.infoBlock}>
-            <Text variant="titleMedium" style={[styles.name, dynamicStyles.name]} numberOfLines={2}>
-              {productName}
-            </Text>
-            <Text variant="bodySmall" style={dynamicStyles.detail}>
-              Qty {orderedQty} {product ? `• ${formatPrice(product.price)} each` : ''}
+          <View style={{ width: imageSize }}>
+            {product && <ProductImage product={product} size={imageSize} />}
+            <Text
+              variant="titleMedium"
+              style={[styles.qty, dynamicStyles.name]}
+            >
+              {!product || product.unit === 'each'
+                ? `Qty ${orderedQty}`
+                : `${orderedQty} ${product.unit}`}
             </Text>
           </View>
-          {renderStatusChip()}
+          <View style={styles.infoBlock}>
+            <Text
+              variant="titleMedium"
+              style={[styles.name, dynamicStyles.name]}
+              numberOfLines={3}
+            >
+              {productName}
+            </Text>
+            {product && (
+              <Text variant="bodySmall" style={dynamicStyles.detail}>
+                {formatPrice(product.price)}{' '}
+                {product.unit === 'each' ? 'each' : `/ ${product.unit}`}
+              </Text>
+            )}
+            {renderStatusChip()}
+            {!controlsDisabled && (
+              <View style={styles.stepper}>
+                <IconButton
+                  icon="minus"
+                  mode="outlined"
+                  size={24}
+                  style={styles.stepperButton}
+                  onPress={() => onQuantityChange(Math.max(0, pickedQty - 1))}
+                  disabled={pickedQty <= 0}
+                />
+                <Text variant="bodyLarge" style={styles.stepperText}>
+                  {pickedQty}
+                </Text>
+                <IconButton
+                  icon="plus"
+                  mode="outlined"
+                  size={24}
+                  style={styles.stepperButton}
+                  onPress={() =>
+                    onQuantityChange(Math.min(orderedQty, pickedQty + 1))
+                  }
+                  disabled={pickedQty >= orderedQty}
+                />
+              </View>
+            )}
+          </View>
         </View>
 
         {!controlsDisabled && (
           <View style={styles.controlsRow}>
-            <View style={styles.stepper}>
-              <IconButton
-                icon="minus"
-                mode="outlined"
-                size={24}
-                style={styles.stepperButton}
-                onPress={() => onQuantityChange(Math.max(0, pickedQty - 1))}
-                disabled={pickedQty <= 0}
-              />
-              <Text variant="bodyLarge" style={styles.stepperText}>
-                {pickedQty}
-              </Text>
-              <IconButton
-                icon="plus"
-                mode="outlined"
-                size={24}
-                style={styles.stepperButton}
-                onPress={() => onQuantityChange(Math.min(orderedQty, pickedQty + 1))}
-                disabled={pickedQty >= orderedQty}
-              />
-            </View>
-
-            <Button mode="contained-tonal" contentStyle={styles.touchTarget} onPress={onMarkFound} style={styles.actionButton}>
+            <Button
+              mode="contained-tonal"
+              contentStyle={styles.touchTarget}
+              onPress={onMarkFound}
+              style={styles.actionButton}
+            >
               Found
             </Button>
-            <Button mode="outlined" contentStyle={styles.touchTarget} onPress={onMarkOutOfStock} style={styles.actionButton}>
+            <Button
+              mode="outlined"
+              contentStyle={styles.touchTarget}
+              onPress={onMarkOutOfStock}
+              style={styles.actionButton}
+            >
               Out of Stock
             </Button>
-            <Button mode="outlined" contentStyle={styles.touchTarget} onPress={onSubstitute} style={styles.actionButton}>
+            <Button
+              mode="outlined"
+              contentStyle={styles.touchTarget}
+              onPress={onSubstitute}
+              style={styles.actionButton}
+            >
               Substitute
             </Button>
           </View>
@@ -185,10 +243,20 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
 
         {issue?.kind === 'sub' && issue.status === 'rejected' && (
           <View style={styles.controlsRow}>
-            <Button mode="contained-tonal" contentStyle={styles.touchTarget} onPress={onSubstitute} style={styles.actionButton}>
+            <Button
+              mode="contained-tonal"
+              contentStyle={styles.touchTarget}
+              onPress={onSubstitute}
+              style={styles.actionButton}
+            >
               Propose Another
             </Button>
-            <Button mode="outlined" contentStyle={styles.touchTarget} onPress={onMarkOutOfStock} style={styles.actionButton}>
+            <Button
+              mode="outlined"
+              contentStyle={styles.touchTarget}
+              onPress={onMarkOutOfStock}
+              style={styles.actionButton}
+            >
               Mark Out of Stock
             </Button>
           </View>
@@ -216,10 +284,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    gap: spacing.sm,
+    gap: spacing.md,
   },
   infoBlock: {
     flex: 1,
+    gap: spacing.xs,
+  },
+  qty: {
+    ...tabularNums,
+    fontFamily: fontFamilies.bodySemiBold,
+    marginTop: spacing.xs,
+    textAlign: 'center',
   },
   name: {
     fontFamily: fontFamilies.bodySemiBold,
