@@ -408,6 +408,8 @@ That sentence matters: everything in the left column below comes from Apple's an
 
 `[SCREEN: split — customer placing a rush order / shopper receiving the interrupt]`
 
+Open with the origin, as personal experience only (no version or date; it held through a major update to that app): in the seller app I use, a rush order raises no alert, so someone has to actively watch for it, and a shopper can't swap off an auto-assigned order. Both observed myself, and I think they're related. I can't see that app's code, so this is what I experienced, not how it works.
+
 This is the centerpiece feature. Explicitly contrast the *simple* part against the *complex* part, because that contrast is the actual insight.
 
 ### The simple part: reusing a field instead of adding one
