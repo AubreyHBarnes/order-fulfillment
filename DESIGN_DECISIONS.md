@@ -465,3 +465,26 @@ Record after the Phase 2 motion lands, but a quick Phase 1 pair is worth having 
 ---
 
 *Phase 1 complete. Awaiting approval before Phase 2.*
+
+---
+
+## Phase 2: Motion and states (started 2026-12-01)
+
+Phase 2 proper (Reanimated, haptics, transitions) has not started. One layout change landed first because the Shopping screen is where most of Phase 2 happens and the motion should be built on the final layout.
+
+### 2.1 Decisions made so far
+
+**D10. Shopper item card: large image, 40/60 horizontal layout.** (commit f6d76bd)
+What: `ItemChecklistItem` shows the product photo in a 40% column with the quantity or weight under it ("1 lb", "1 gallon", "Qty 3" for each-priced items). The name, price, status chip and stepper sit in the 60% column. The large quantity number on the right is gone. Found / Out of Stock / Substitute stay full-width underneath so the 48dp targets are unchanged.
+Serves: Clear. A picker identifies items by sight; the old row was text only. Reference for the pattern: the PN Seller shopping list (App Store screenshot), which uses a left thumbnail. Ours is larger by request.
+Alternatives: a small 56dp thumbnail (rejected: the user wanted the photo large); controls inside the 60% column (rejected: the buttons would wrap into three stacked lines).
+Known weak spot: the three buttons still wrap, so cards are tall (about three items per screen). The right column has empty space below the stepper.
+Verified live (dark and light) on the real Shopping screen with a real order, and in the preview harness for the customer card.
+
+**D11. 5dp image corners; flat bottom on the customer card.**
+What: `ProductImage` rounds its corners 5dp. The customer `ProductCard` passes `roundBottom={false}` because its image sits flush on the card body and rounded bottom corners left a visible notch.
+Alternatives: 8dp (`radius.sm`, on the token scale; 5 is off-scale and was the user's number); all four corners on the customer card (rejected: notch).
+
+### 2.2 Not done in Phase 2 yet
+
+Reanimated ~4.2.3 with react-native-worklets, a haptics library (APK rebuild), item-picked check and haptic, Shopping to drop-off transition with four-stage progress, customer tracker progression, inline shortage/substitution banner, list layout animations. See `brand_system_phases` notes and the open substitution-notice decision (pain point #7).
