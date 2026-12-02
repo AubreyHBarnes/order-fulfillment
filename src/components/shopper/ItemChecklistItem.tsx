@@ -14,8 +14,8 @@
  */
 
 import React from 'react';
-import { View, StyleSheet, useWindowDimensions } from 'react-native';
-import { Card, Text, IconButton, Button, Chip } from 'react-native-paper';
+import { View, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
+import { Card, Text, Button, Chip } from 'react-native-paper';
 import {
   useAppTheme,
   fontFamilies,
@@ -34,7 +34,7 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
   pickedQty,
   issue,
   onMarkFound,
-  onQuantityChange,
+  onOpenDetail,
   onMarkOutOfStock,
   onSubstitute,
 }) => {
@@ -148,14 +148,9 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
     return null;
   };
 
-  // Once a substitution is proposed (any status), the found/oos/substitute
-  // controls step aside for the resolution chip above - re-proposing or
-  // marking found while a substitute is pending/resolved would leave two
-  // conflicting signals on the same item.
-  const controlsDisabled = issue?.kind === 'sub' && issue.status !== 'rejected';
-
   return (
     <Card style={[styles.card, dynamicStyles.card]} elevation={1}>
+      <Pressable onPress={issue ? undefined : onOpenDetail}>
       <Card.Content>
         <View style={styles.headerRow}>
           <View style={{ width: imageSize }}>
@@ -184,62 +179,28 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
               </Text>
             )}
             {renderStatusChip()}
-            {!controlsDisabled && (
-              <View style={styles.stepper}>
-                <IconButton
-                  icon="minus"
-                  mode="outlined"
-                  size={24}
-                  style={styles.stepperButton}
-                  onPress={() => onQuantityChange(Math.max(0, pickedQty - 1))}
-                  disabled={pickedQty <= 0}
-                />
-                <Text variant="bodyLarge" style={styles.stepperText}>
-                  {pickedQty}
-                </Text>
-                <IconButton
-                  icon="plus"
-                  mode="outlined"
-                  size={24}
-                  style={styles.stepperButton}
-                  onPress={() =>
-                    onQuantityChange(Math.min(orderedQty, pickedQty + 1))
-                  }
-                  disabled={pickedQty >= orderedQty}
-                />
-              </View>
+            {!issue && (
+              <>
+                <Button
+                  mode="contained-tonal"
+                  contentStyle={styles.touchTarget}
+                  onPress={onMarkFound}
+                  style={styles.foundButton}
+                >
+                  Found
+                </Button>
+                <Button
+                  mode="text"
+                  compact
+                  contentStyle={styles.touchTarget}
+                  onPress={onOpenDetail}
+                >
+                  Problem?
+                </Button>
+              </>
             )}
           </View>
         </View>
-
-        {!controlsDisabled && (
-          <View style={styles.controlsRow}>
-            <Button
-              mode="contained-tonal"
-              contentStyle={styles.touchTarget}
-              onPress={onMarkFound}
-              style={styles.actionButton}
-            >
-              Found
-            </Button>
-            <Button
-              mode="outlined"
-              contentStyle={styles.touchTarget}
-              onPress={onMarkOutOfStock}
-              style={styles.actionButton}
-            >
-              Out of Stock
-            </Button>
-            <Button
-              mode="outlined"
-              contentStyle={styles.touchTarget}
-              onPress={onSubstitute}
-              style={styles.actionButton}
-            >
-              Substitute
-            </Button>
-          </View>
-        )}
 
         {issue?.kind === 'sub' && issue.status === 'rejected' && (
           <View style={styles.controlsRow}>
@@ -262,6 +223,7 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
           </View>
         )}
       </Card.Content>
+      </Pressable>
     </Card>
   );
 };
@@ -269,11 +231,6 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
 const styles = StyleSheet.create({
   touchTarget: {
     minHeight: minTouchTarget,
-  },
-  stepperButton: {
-    width: minTouchTarget,
-    height: minTouchTarget,
-    margin: 0,
   },
   card: {
     marginHorizontal: spacing.lg,
@@ -309,14 +266,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginTop: 10,
   },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  stepperText: {
-    ...tabularNums,
-    minWidth: 24,
-    textAlign: 'center',
+  foundButton: {
+    alignSelf: 'stretch',
+    marginTop: spacing.xs,
   },
   actionButton: {
     marginLeft: 0,

@@ -1008,7 +1008,7 @@ export interface ItemChecklistItemProps {
   pickedQty: number;
   issue: ItemIssue | null;
   onMarkFound: () => void;
-  onQuantityChange: (qty: number) => void;
+  onOpenDetail: () => void;
   onMarkOutOfStock: () => void;
   onSubstitute: () => void;
 }
