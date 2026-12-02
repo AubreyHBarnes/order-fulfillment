@@ -53,6 +53,12 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
     name: {
       color: theme.colors.onSurface,
     },
+    qtyPillMulti: {
+      backgroundColor: theme.colors.onSurface,
+    },
+    qtyTextMulti: {
+      color: theme.colors.surface,
+    },
     detail: {
       ...tabularNums,
       color: theme.custom.textSecondary,
@@ -155,14 +161,21 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
         <View style={styles.headerRow}>
           <View style={{ width: imageSize }}>
             {product && <ProductImage product={product} size={imageSize} />}
-            <Text
-              variant="titleMedium"
-              style={[styles.qty, dynamicStyles.name]}
-            >
-              {!product || product.unit === 'each'
-                ? `Qty ${orderedQty}`
-                : `${orderedQty} ${product.unit}`}
-            </Text>
+            {/* quantity on its own line so it can't run into a unit like "1lb bag";
+                above 1 gets a high-contrast pill (neutral: amber is for short/substituted) */}
+            <View style={[styles.qtyPill, orderedQty > 1 && dynamicStyles.qtyPillMulti]}>
+              <Text
+                variant="headlineSmall"
+                style={[styles.qty, orderedQty > 1 ? dynamicStyles.qtyTextMulti : dynamicStyles.name]}
+              >
+                ×{orderedQty}
+              </Text>
+            </View>
+            {product && product.unit !== 'each' && (
+              <Text variant="bodySmall" style={[styles.unit, dynamicStyles.detail]}>
+                {product.unit}
+              </Text>
+            )}
           </View>
           <View style={styles.infoBlock}>
             <Text
@@ -247,10 +260,19 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: spacing.xs,
   },
+  qtyPill: {
+    alignSelf: 'center',
+    marginTop: spacing.xs,
+    marginBottom: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.sm,
+  },
   qty: {
     ...tabularNums,
     fontFamily: fontFamilies.bodySemiBold,
-    marginTop: spacing.xs,
+    textAlign: 'center',
+  },
+  unit: {
     textAlign: 'center',
   },
   name: {

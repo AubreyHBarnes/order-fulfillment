@@ -497,3 +497,9 @@ Why: the old card had a stepper plus three buttons, so cards wrapped and only ab
 Alternatives: tap-to-check circle (B); swipe actions (C, later, needs gesture-handler); barcode scan (talking point only, needs a native dependency and a barcode field). "Found 2 of 3" on the card was rejected in favour of mark-all plus partial in the sheet.
 Scope: no backend change; reuses `persistPicked`, `persistIssues` and `SubstitutionPickerModal`. Substituted rows in the list are display-only (the customer already approved them). The detail sheet closes before the picker opens, since two RN Modals at once misbehave on Android.
 Verified live (dark and light) with a real 4-item order: Found, Undo, partial pick, Out of Stock, Substitute hand-off, badge count.
+
+**D13a. Quantity shown as "×N" on its own line, unit on a separate small line.** (decided 2026-12-02)
+What: under the item photo the quantity is a large bold "×N"; quantities above 1 get a high-contrast neutral pill (inverse of the surface colour). The unit (e.g. "lb", "1lb bag") is a separate small gray line below, and is omitted for "each" items.
+Why: "1 1lb bag" read as "11lb bag" to a tired or rushed shopper. Separating quantity from unit by size, weight and line removes the run-together digits, and emphasising quantity above 1 targets the case where a wrong count is most likely.
+Alternatives: "(1)" (thin, disappears at a glance); a quantity badge on the photo corner (the corner holds the Unsplash credit button, kept for licensing); "Pick 1" (longer to read). Amber for the pill was rejected: amber means short/substituted in this theme.
+Verified live in dark (and the pill colour is theme-inverse, so it holds in light).
