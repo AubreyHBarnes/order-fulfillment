@@ -487,4 +487,6 @@ Alternatives: 8dp (`radius.sm`, on the token scale; 5 is off-scale and was the u
 
 ### 2.2 Not done in Phase 2 yet
 
-Reanimated ~4.2.3 with react-native-worklets, a haptics library (APK rebuild), item-picked check and haptic, Shopping to drop-off transition with four-stage progress, customer tracker progression, inline shortage/substitution banner, list layout animations. See `brand_system_phases` notes and the open substitution-notice decision (pain point #7).
+Reanimated ~4.2.3 with react-native-worklets, item-picked check animation, Shopping to drop-off transition with four-stage progress, customer tracker progression, inline shortage/substitution banner, list layout animations. See `brand_system_phases` notes and the open substitution-notice decision (pain point #7).
+
+**D12. No haptics.** (decided 2026-12-01) Haptics are out of Phase 2: no new native dependency, no APK rebuild, and they cannot be shown in an emulator recording. They stay a talking point for the video script's UI section (a tap in the hand confirms a pick when the shopper is looking at the shelf), where it should be described as a deliberate omission, not a built feature.
