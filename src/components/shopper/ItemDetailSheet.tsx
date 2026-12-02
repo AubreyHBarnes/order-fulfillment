@@ -65,7 +65,7 @@ const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
           )}
           {product?.barcode ? (
             <Text variant="bodyMedium" style={{ ...tabularNums, color: theme.custom.textSecondary }}>
-              Barcode {product.barcode}
+              SKU {product.barcode}
             </Text>
           ) : null}
           {product?.description ? (

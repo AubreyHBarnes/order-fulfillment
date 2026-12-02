@@ -194,7 +194,7 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
             {/* last 4 of the barcode: how shoppers tell similar items apart (organic vs conventional) */}
             {product?.barcode ? (
               <Text variant="titleSmall" style={[styles.code, dynamicStyles.name]}>
-                …{product.barcode.slice(-4)}
+                SKU: …{product.barcode.slice(-4)}
               </Text>
             ) : null}
             {renderStatusChip()}
