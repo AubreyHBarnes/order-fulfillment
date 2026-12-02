@@ -23,6 +23,7 @@ export interface Product extends Models.Document {
   unit: string;
   inStock: boolean;
   aisle?: string;
+  barcode?: string;
   description?: string;
   imageURL?: string;
   // Unsplash credit for imageURL, shown behind the image's info badge

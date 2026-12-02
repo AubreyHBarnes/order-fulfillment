@@ -503,3 +503,9 @@ What: under the item photo the quantity is a large bold "×N"; quantities above 
 Why: "1 1lb bag" read as "11lb bag" to a tired or rushed shopper. Separating quantity from unit by size, weight and line removes the run-together digits, and emphasising quantity above 1 targets the case where a wrong count is most likely.
 Alternatives: "(1)" (thin, disappears at a glance); a quantity badge on the photo corner (the corner holds the Unsplash credit button, kept for licensing); "Pick 1" (longer to read). Amber for the pill was rejected: amber means short/substituted in this theme.
 Verified live in dark (and the pill colour is theme-inverse, so it holds in light).
+
+**D13b. Barcode last 4 on the shopper item card.** (decided 2026-12-02)
+What: the shopper card shows "…3619" (last 4 of the product's `barcode`) between the price and the Found button; the detail sheet shows the full barcode. Customer screens are unchanged.
+Why: shoppers tell similar items apart (organic vs conventional, same item in different sizes) by the last 4 digits of the code, as in the production seller app.
+Data: the `barcode` attribute already existed (README, String 50, optional) but was empty for all 100+ products. `scripts/addProductBarcodes.js` filled the dev catalog with made-up 12-digit UPC-A codes (valid check digit) whose last 4 digits are unique across the catalog. It is idempotent and skips products that already have a barcode. These are test values, not real UPCs.
+Left open: the seed script (`scripts/seedProducts.js`) still only sets a barcode on Bananas, so a freshly seeded catalog needs the new script run once. Barcode is also the field a future camera-scan feature would match against.

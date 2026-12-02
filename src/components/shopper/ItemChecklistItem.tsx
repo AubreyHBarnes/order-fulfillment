@@ -191,6 +191,12 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
                 {product.unit === 'each' ? 'each' : `/ ${product.unit}`}
               </Text>
             )}
+            {/* last 4 of the barcode: how shoppers tell similar items apart (organic vs conventional) */}
+            {product?.barcode ? (
+              <Text variant="titleSmall" style={[styles.code, dynamicStyles.name]}>
+                …{product.barcode.slice(-4)}
+              </Text>
+            ) : null}
             {renderStatusChip()}
             {!issue && (
               <>
@@ -274,6 +280,10 @@ const styles = StyleSheet.create({
   },
   unit: {
     textAlign: 'center',
+  },
+  code: {
+    ...tabularNums,
+    letterSpacing: 1,
   },
   name: {
     fontFamily: fontFamilies.bodySemiBold,

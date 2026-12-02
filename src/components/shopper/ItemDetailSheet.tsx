@@ -63,6 +63,11 @@ const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
               {product.aisle ? `  ·  Aisle ${product.aisle}` : ''}
             </Text>
           )}
+          {product?.barcode ? (
+            <Text variant="bodyMedium" style={{ ...tabularNums, color: theme.custom.textSecondary }}>
+              Barcode {product.barcode}
+            </Text>
+          ) : null}
           {product?.description ? (
             <Text variant="bodyMedium" style={[styles.description, { color: theme.custom.textSecondary }]}>
               {product.description}
