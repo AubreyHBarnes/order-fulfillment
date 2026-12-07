@@ -145,36 +145,6 @@ export const getProductById = async (
 };
 
 /**
- * Get products with pagination
- *
- * WHY pagination?
- * - Performance - Don't load 1000 products at once
- * - User Experience - Faster initial load, smooth scrolling
- * - Data costs - Less bandwidth usage on mobile
- * - Best Practice - Standard for lists with many items
- */
-export const getProductsPaginated = async (
-  page: number = 1,
-  limit: number = 20,
-  category: string | null = null
-): Promise<ProductListResponse> => {
-  const offset = (page - 1) * limit;
-
-  const queries = [
-    Query.limit(limit),
-    Query.offset(offset),
-    Query.orderAsc('name'), // Alphabetical order
-  ];
-
-  // Add category filter if provided
-  if (category) {
-    queries.push(Query.equal('category', category));
-  }
-
-  return await getAllProducts(queries);
-};
-
-/**
  * Get all unique categories
  *
  * WHY fetch categories separately?
@@ -216,18 +186,6 @@ export const getCategories = async (): Promise<CategoriesResponse> => {
       data: [],
     };
   }
-};
-
-/**
- * Check if product is in stock
- *
- * WHY separate function for simple boolean?
- * - Encapsulates business logic
- * - Single source of truth for "in stock" definition
- * - Easy to extend (e.g., check quantity threshold later)
- */
-export const isProductInStock = (product: Product | null): boolean => {
-  return product?.inStock === true;
 };
 
 /**

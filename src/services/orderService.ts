@@ -77,6 +77,7 @@ export const getPickupLocations = (): PickupLocation[] => {
 
 const STORE_OPEN_HOUR = 9; // 9:00 AM
 const STORE_CLOSE_HOUR = 21; // 9:00 PM
+const SAME_DAY_CUTOFF_MINUTES = 19 * 60 + 30; // 7:30 PM: last moment to place a same-day pickup order
 const SLOT_INTERVAL_MINUTES = 60; // normal pickup slots land on the hour (12:00, 1:00, 2:00, ...)
 const MIN_PREP_MINUTES = 30; // earliest a new order can realistically be ready
 
@@ -89,6 +90,10 @@ const MIN_PREP_MINUTES = 30; // earliest a new order can realistically be ready
  *   of waiting for the next hourly slot
  */
 export const RUSH_PREP_MINUTES = 30;
+
+/** True once the 7:30 PM same-day order cutoff has passed (applies to slot and rush orders). */
+export const isPastSameDayCutoff = (now: Date = new Date()): boolean =>
+  now.getHours() * 60 + now.getMinutes() >= SAME_DAY_CUTOFF_MINUTES;
 
 /**
  * Get the scheduledReadyTime for a rush order: RUSH_PREP_MINUTES from now
@@ -131,7 +136,8 @@ const buildSlotsForDay = (baseDate: Date, earliest: Date, dayLabel: string): Pic
 
 /**
  * Get available pickup time slots for the rest of today, falling back to
- * tomorrow's full store hours if today is already closed (or about to close).
+ * tomorrow's full store hours if today is already closed, or the 7:30 PM
+ * same-day order cutoff has passed (store rule, see docs/DECISIONS.md).
  *
  * WHY HARDCODED STORE HOURS?
  * - Same MVP rationale as getPickupLocations - no store-hours collection yet
@@ -142,11 +148,10 @@ export const getAvailableTimeSlots = (): PickupTimeSlot[] => {
   const todayOpen = new Date(now);
   todayOpen.setHours(STORE_OPEN_HOUR, 0, 0, 0);
 
-  const todaySlots = buildSlotsForDay(
-    now,
-    earliestToday < todayOpen ? todayOpen : earliestToday,
-    'Today'
-  );
+  // Past the same-day cutoff: no same-day slots at all, go straight to tomorrow
+  const todaySlots = isPastSameDayCutoff(now)
+    ? []
+    : buildSlotsForDay(now, earliestToday < todayOpen ? todayOpen : earliestToday, 'Today');
   if (todaySlots.length > 0) {
     return todaySlots;
   }
@@ -555,6 +560,35 @@ export const getOutForDeliveryOrdersByShopperId = async (
       data: [],
       total: 0,
       error: errorMessage,
+    };
+  }
+};
+
+/**
+ * Ready pickup orders whose customer is about 90s out (Orders.gatherAlertAt is stamped by the
+ * reportLocation Function). Store-wide, like the check-in queue it sits above: any shopper can
+ * bring the order out. The caller drops orders that already have a waiting arrival.
+ */
+export const getArrivingSoonOrders = async (): Promise<OrderListResponse> => {
+  try {
+    const response = await databases.listDocuments<Order>(
+      config.databaseId,
+      config.ordersCollectionId,
+      [
+        Query.equal('status', 'ready_for_pickup'),
+        Query.or([Query.isNotNull('gatherAlertAt'), Query.isNotNull('onMyWayAt')]),
+        Query.orderAsc('$updatedAt'),
+        Query.limit(25),
+      ]
+    );
+    return { success: true, data: response.documents, total: response.total };
+  } catch (error) {
+    console.error('Error fetching arriving-soon orders:', error);
+    return {
+      success: false,
+      data: [],
+      total: 0,
+      error: error instanceof Error ? error.message : 'Failed to fetch arriving-soon orders',
     };
   }
 };

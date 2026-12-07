@@ -78,14 +78,13 @@ import React, {
   type ReactNode,
 } from 'react';
 import { Alert } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { getShopperStatus } from '../services/shopperStatusService';
 import { getOrderById, getNextOrderForAssignment } from '../services/orderService';
 import { getUserProfileById, getCustomerDisplayName } from '../services/userService';
 import {
   acceptArrivalHandoff,
   declineArrivalHandoff,
+  sweepArrivals,
   toggleAvailability,
 } from '../services/functionActionService';
 import {
@@ -98,6 +97,9 @@ import {
 } from '../services/realtimeService';
 import OrderInterruptedModal from '../components/shopper/OrderInterruptedModal';
 import UrgentOrderToast from '../components/shopper/UrgentOrderToast';
+import GatherAlertToast from '../components/shopper/GatherAlertToast';
+import { isFreshGatherAlert } from '../utils/gatherAlert';
+import { isNewArrivalNotice } from '../utils/arrivalNotice';
 import NewAssignmentModal from '../components/shopper/NewAssignmentModal';
 import ArrivalNotificationModal from '../components/shopper/ArrivalNotificationModal';
 import type {
@@ -106,7 +108,6 @@ import type {
   CustomerArrival,
   TaskCardData,
   ArrivalNotificationData,
-  ShopperStackParamList,
 } from '../types';
 
 const formatDueTime = (scheduledReadyTime: string): string =>
@@ -193,7 +194,6 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
   shopperId,
   children,
 }) => {
-  const navigation = useNavigation<NativeStackNavigationProp<ShopperStackParamList>>();
 
   const [interruptedOrder, setInterruptedOrder] = useState<Order | null>(null);
 
@@ -212,8 +212,30 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
    * checking the arrival's order's shopperID against this context's own
    * shopperId - see handleArrivalEvent.
    */
-  const [pendingArrival, setPendingArrival] = useState<ArrivalNotificationData | null>(null);
+  const [pendingArrival, setPendingArrivalState] = useState<ArrivalNotificationData | null>(null);
+  // Gather alert (customer ~90s out): the toast text, and the orders already announced so a
+  // replayed or repeated realtime event never raises a second toast for the same order.
+  const [gatherAlertMessage, setGatherAlertMessage] = useState<string | null>(null);
+  const seenGatherAlertsRef = useRef<Set<string>>(new Set());
+  const seenArrivalNoticesRef = useRef<Set<string>>(new Set());
   const [declineArrivalLoading, setDeclineArrivalLoading] = useState(false);
+  // The shown arrival was deleted/completed/reassigned out from under the
+  // modal: keep it up but swap its content for a "no longer available" notice.
+  const [arrivalUnavailable, setArrivalUnavailable] = useState(false);
+  // Ref mirrors so the realtime handlers (closed over at mount) see current values.
+  const pendingArrivalRef = useRef<ArrivalNotificationData | null>(null);
+  // True while accept/decline is in flight: those writes echo back as realtime
+  // events that would otherwise look like "taken away from you".
+  const actingOnArrivalRef = useRef(false);
+  const setPendingArrival = (value: ArrivalNotificationData | null): void => {
+    pendingArrivalRef.current = value;
+    setPendingArrivalState(value);
+  };
+  const markArrivalUnavailable = (): void => {
+    if (pendingArrivalRef.current && !actingOnArrivalRef.current) {
+      setArrivalUnavailable(true);
+    }
+  };
 
   /**
    * A new order that auto-assigned while the shopper was idle, not yet
@@ -325,10 +347,31 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
      * interrupt (interruptedAt set) rather than assuming, since a
      * completed/cancelled order also clears currentOrderId.
      */
-    const checkInterrupt = async (previousOrderId: string): Promise<void> => {
+    const checkInterrupt = async (previousOrderId: string): Promise<boolean> => {
       const orderResult = await getOrderById(previousOrderId);
       if (orderResult.success && orderResult.data?.interruptedAt) {
         setInterruptedOrder(orderResult.data);
+        return true;
+      }
+      return false;
+    };
+
+    /**
+     * currentOrderId changed (idle -> order, or order A -> order B).
+     * An interrupt (rush bump) already explains the change with the
+     * Order Reassigned modal, so the new-assignment prompt only follows
+     * when there was no interrupt - otherwise two modals would stack.
+     * A -> B swaps that aren't interrupts (e.g. missed while the app was
+     * backgrounded) get the same accept/decline prompt as idle -> order;
+     * checkNewAssignment still skips the shopper's own manual claim/swap.
+     */
+    const handleOrderChange = async (
+      previousOrderId: string | null,
+      currentOrderId: string | null
+    ): Promise<void> => {
+      const interrupted = previousOrderId ? await checkInterrupt(previousOrderId) : false;
+      if (currentOrderId && !interrupted) {
+        await checkNewAssignment(currentOrderId);
       }
     };
 
@@ -396,12 +439,8 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
       const previousOrderId = lastKnownOrderIdRef.current;
       lastKnownOrderIdRef.current = currentOrderId;
 
-      if (!previousOrderId && currentOrderId) {
-        await checkNewAssignment(currentOrderId);
-      }
-
-      if (previousOrderId && previousOrderId !== currentOrderId) {
-        await checkInterrupt(previousOrderId);
+      if (previousOrderId !== currentOrderId) {
+        await handleOrderChange(previousOrderId, currentOrderId);
       }
 
       if (!currentOrderId) {
@@ -432,13 +471,7 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
       }
       lastKnownOrderIdRef.current = currentOrderId;
 
-      if (!previousOrderId && currentOrderId) {
-        checkNewAssignment(currentOrderId);
-      }
-
-      if (previousOrderId && previousOrderId !== currentOrderId) {
-        checkInterrupt(previousOrderId);
-      }
+      handleOrderChange(previousOrderId, currentOrderId);
 
       if (currentOrderId) {
         checkUrgentOrder(currentOrderId);
@@ -456,8 +489,26 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
      * shopper's own current order itself changing (e.g. its due time,
      * though that's rare in practice).
      */
+    const announceGatherAlert = async (order: Order): Promise<void> => {
+      const customerResult = await getUserProfileById(order.customerID);
+      setGatherAlertMessage(
+        `${getCustomerDisplayName(customerResult.data)} is about a minute away ` +
+          `(order #${generateShortOrderId(order.$id)}). Bring it out.`
+      );
+    };
+
     const handleOrderEvent = (event: RealtimeEvent<Order>): void => {
       const order = event.payload;
+      // Before the current-order guard below: a shopper whose order is already ready usually has
+      // no current order, which is exactly when this alert matters.
+      if (isFreshGatherAlert(order, shopperId, seenGatherAlertsRef.current)) {
+        seenGatherAlertsRef.current.add(order.$id);
+        announceGatherAlert(order);
+      }
+      const shown = pendingArrivalRef.current;
+      if (shown && order.$id === shown.orderId && (order.shopperID !== shopperId || order.status === 'cancelled')) {
+        markArrivalUnavailable();
+      }
       const currentOrderId = lastKnownOrderIdRef.current;
       if (!currentOrderId || !hasBaselineRef.current) {
         return;
@@ -498,13 +549,30 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
       // still see this shopper as the order's owner below and re-open
       // the modal they just declined. The payload itself says who
       // declined - trust that instead of racing the second write.
-      if (arrival.status !== 'waiting' || arrival.declinedByShopperID === shopperId) {
+      if (arrival.declinedByShopperID === shopperId) {
+        return;
+      }
+      const isShown = pendingArrivalRef.current?.arrivalId === arrival.$id;
+      // A delete event's payload is the last document state (still 'waiting'), so check the event itself.
+      const isDelete = event.events.some((e) => e.endsWith('.delete'));
+      if (isDelete || arrival.status !== 'waiting') {
+        if (isShown) {
+          markArrivalUnavailable();
+        }
         return;
       }
       const orderResult = await getOrderById(arrival.orderID);
       if (!orderResult.success || !orderResult.data || orderResult.data.shopperID !== shopperId) {
+        if (isShown) {
+          markArrivalUnavailable();
+        }
         return;
       }
+      // After the ownership check so a notice for someone else's order isn't burned.
+      if (!isNewArrivalNotice(arrival, seenArrivalNoticesRef.current)) {
+        return;
+      }
+      setArrivalUnavailable(false);
       const customerResult = await getUserProfileById(arrival.customerID);
       setPendingArrival({
         arrivalId: arrival.$id,
@@ -513,6 +581,7 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
         shortOrderId: generateShortOrderId(orderResult.data.$id),
         vehicleDescription: arrival.vehicleDescription,
         notes: arrival.notes,
+        notifiedShopperAt: arrival.notifiedShopperAt,
       });
     };
 
@@ -543,9 +612,10 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
   /**
    * Accept the arrival hand-off: acknowledges it (status -> 'in_progress',
    * so it stays visible in Customer Check-ins - see arrivalService.ts's
-   * getActiveArrivals) and navigates there so the shopper can complete
-   * the physical hand-off ("Hand Off Order") once they've actually
-   * brought the order out. Doesn't touch Order.shopperID - accepting
+   * getActiveArrivals). Deliberately does NOT navigate: it used to jump to
+   * Customer Check-ins and discard whatever screen the shopper was on;
+   * they open it themselves to complete the physical hand-off ("Hand Off
+   * Order") once they've actually brought the order out. Doesn't touch Order.shopperID - accepting
    * keeps this shopper as the one responsible, only declining or timing
    * out hands it to someone else. Verified and written server-side now
    * (docs/DECISIONS.md's "Permission tightening" entry) - the Function
@@ -556,8 +626,10 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
     if (!pendingArrival) {
       return;
     }
+    actingOnArrivalRef.current = true;
     const result = await acceptArrivalHandoff(pendingArrival.arrivalId);
-    // WHY TREAT "could not be found" AS A SILENT NO-OP, NOT AN ALERT?
+    actingOnArrivalRef.current = false;
+    // WHY TREAT "could not be found" AS A NOTICE, NOT AN ALERT?
     // The arrival this modal is showing can stop existing out from under
     // it - completed/reassigned/deleted by something else while it was
     // up (a race this project's own rapid REST-driven test scripts hit
@@ -568,14 +640,13 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
     // still alerts normally.
     if (!result.success) {
       if (result.error?.includes('could not be found')) {
-        setPendingArrival(null);
+        setArrivalUnavailable(true);
         return;
       }
       Alert.alert('Error', result.error ?? 'Failed to accept arrival');
       return;
     }
     setPendingArrival(null);
-    navigation.navigate('CustomerCheckIns');
   };
 
   /**
@@ -611,12 +682,23 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
       return;
     }
     setDeclineArrivalLoading(true);
+    actingOnArrivalRef.current = true;
     const result = await declineArrivalHandoff(pendingArrival.arrivalId);
-    if (!result.success && !result.error?.includes('could not be found')) {
+    actingOnArrivalRef.current = false;
+    setDeclineArrivalLoading(false);
+    if (!result.success && result.error?.includes('could not be found')) {
+      setArrivalUnavailable(true);
+      return;
+    }
+    if (!result.success) {
       Alert.alert('Error', result.error ?? 'Failed to decline arrival');
     }
     setPendingArrival(null);
-    setDeclineArrivalLoading(false);
+  };
+
+  const dismissArrivalUnavailable = (): void => {
+    setArrivalUnavailable(false);
+    setPendingArrival(null);
   };
 
   /**
@@ -677,6 +759,7 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
         dueTime={urgentOrderDueTime}
         onDismiss={dismissUrgentOrderToast}
       />
+      <GatherAlertToast message={gatherAlertMessage} onDismiss={() => setGatherAlertMessage(null)} />
       <NewAssignmentModal
         visible={!!pendingAssignment}
         task={pendingAssignment?.taskData ?? null}
@@ -690,6 +773,11 @@ export const ShopperAssignmentProvider: React.FC<ShopperAssignmentProviderProps>
         onAccept={acceptArrival}
         onDecline={declineArrival}
         declineLoading={declineArrivalLoading}
+        unavailable={arrivalUnavailable}
+        onDismissUnavailable={dismissArrivalUnavailable}
+        onTimeout={() => {
+          sweepArrivals();
+        }}
       />
     </ShopperAssignmentContext.Provider>
   );

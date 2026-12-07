@@ -49,6 +49,7 @@ import {
   getPickupLocations,
   getAvailableTimeSlots,
   getRushReadyTime,
+  isPastSameDayCutoff,
 } from '../../services/orderService';
 import { createOrder } from '../../services/functionActionService';
 import type { NewOrderData } from '../../services/functionActionService';
@@ -362,6 +363,11 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation }) => {
        * - Rush orders don't use the hourly slot picker - their ready time
        *   is always RUSH_PREP_MINUTES from now, computed at submission
        */
+      if (isRush && isPastSameDayCutoff()) {
+        setIsRush(false);
+        Alert.alert('Rush unavailable', 'Rush orders stop at 7:30 PM. Please pick a time for tomorrow.');
+        return false;
+      }
       if (!isRush && !selectedTimeSlot) {
         Alert.alert('Error', 'Please select a pickup time');
         return false;
@@ -623,7 +629,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation }) => {
               selectedLocationId={selectedPickupLocation}
               onLocationSelect={setSelectedPickupLocation}
             />
-            <RushOrderToggle isRush={isRush} onChange={setIsRush} />
+            {!isPastSameDayCutoff() && <RushOrderToggle isRush={isRush} onChange={setIsRush} />}
             {!isRush && (
               <TimeSlotSelector
                 slots={timeSlots}
