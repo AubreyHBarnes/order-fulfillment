@@ -157,7 +157,8 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
   return (
     <Card style={[styles.card, dynamicStyles.card]} elevation={1}>
       <Pressable onPress={issue ? undefined : onOpenDetail}>
-      <Card.Content>
+      {/* Paper only pads a direct child of Card, and the Pressable is in the way */}
+      <Card.Content style={styles.content}>
         <View style={styles.headerRow}>
           <View style={{ width: imageSize }}>
             {product && <ProductImage product={product} size={imageSize} />}
@@ -255,6 +256,9 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.lg,
     marginBottom: 10,
     borderRadius: radius.md,
+  },
+  content: {
+    paddingVertical: spacing.md,
   },
   headerRow: {
     flexDirection: 'row',

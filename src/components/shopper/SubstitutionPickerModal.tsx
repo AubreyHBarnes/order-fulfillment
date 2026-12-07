@@ -178,6 +178,7 @@ const SubstitutionPickerModal: React.FC<SubstitutionPickerModalProps> = ({
           )}
 
           <FlatList
+            keyboardShouldPersistTaps="handled"
             data={results}
             keyExtractor={(item) => item.$id}
             style={styles.list}

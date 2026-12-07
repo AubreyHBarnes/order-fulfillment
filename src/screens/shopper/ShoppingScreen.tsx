@@ -374,8 +374,11 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => {
           const issue = issues.find((i) => i.productId === item.productId) ?? null;
+          // a rejected substitute goes back to the original: that's what the shopper still needs
           const displayProduct =
-            issue?.kind === 'sub' ? substituteProducts[item.productId] ?? products[item.productId] : products[item.productId];
+            issue?.kind === 'sub' && issue.status !== 'rejected'
+              ? substituteProducts[item.productId] ?? products[item.productId]
+              : products[item.productId];
 
           return (
             <ItemChecklistItem
