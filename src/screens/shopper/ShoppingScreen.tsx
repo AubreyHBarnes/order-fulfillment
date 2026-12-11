@@ -20,10 +20,20 @@
  */
 
 import React, { useState, useEffect, useCallback, useLayoutEffect } from 'react';
-import { View, StyleSheet, FlatList, ActivityIndicator, Alert } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import Animated, {
+  Easing,
+  LinearTransition,
+  ReduceMotion,
+  SlideOutRight,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 import { Text, Button, IconButton, Badge } from 'react-native-paper';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useAppTheme, radius, spacing, tabularNums } from '../../theme';
+import { useAppTheme, radius, spacing, tabularNums, duration, easing, spring } from '../../theme';
 import { getOrderById } from '../../services/orderService';
 import { updatePickedItems, updateItemIssues } from '../../services/functionActionService';
 import { getProductById } from '../../services/productService';
@@ -43,6 +53,43 @@ import HandledItemsSheet, { type HandledRow } from '../../components/shopper/Han
 import SubstitutionPickerModal from '../../components/shopper/SubstitutionPickerModal';
 import OrderNoLongerAssignedModal from '../../components/shopper/OrderNoLongerAssignedModal';
 import type { ShopperStackParamList, Product } from '../../types';
+
+/**
+ * Header badge: the handled-items count. It pops when the count goes up so
+ * the shopper sees where the item they just picked went.
+ */
+const HandledBadge: React.FC<{ count: number }> = ({ count }) => {
+  const theme = useAppTheme();
+  const scale = useSharedValue(1);
+  const previous = React.useRef(count);
+  useEffect(() => {
+    if (count > previous.current) {
+      scale.value = withSequence(
+        withSpring(1.35, { ...spring.pop, reduceMotion: ReduceMotion.System }),
+        withSpring(1, { ...spring.settle, reduceMotion: ReduceMotion.System })
+      );
+    }
+    previous.current = count;
+  }, [count, scale]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <Animated.View style={[styles.badge, popStyle]} pointerEvents="none">
+      <Badge
+        visible={count > 0}
+        style={{ backgroundColor: theme.colors.primary, color: theme.colors.onPrimary }}
+      >
+        {count}
+      </Badge>
+    </Animated.View>
+  );
+};
+
+// A handled item slides out; the rows below glide up into its place.
+const itemExit = SlideOutRight.duration(duration.base).reduceMotion(ReduceMotion.System);
+// Timed, not sprung: a spring overshot and made the rows bounce past their spot.
+const listLayout = LinearTransition.duration(duration.base)
+  .easing(Easing.bezier(...easing.standard))
+  .reduceMotion(ReduceMotion.System);
 
 type ShoppingScreenProps = NativeStackScreenProps<ShopperStackParamList, 'Shopping'>;
 
@@ -320,12 +367,7 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
       headerRight: () => (
         <View>
           <IconButton icon="format-list-checks" onPress={() => setHandledOpen(true)} />
-          <Badge
-            visible={handledCount > 0}
-            style={[styles.badge, { backgroundColor: theme.colors.primary, color: theme.colors.onPrimary }]}
-          >
-            {handledCount}
-          </Badge>
+          <HandledBadge count={handledCount} />
         </View>
       ),
     });
@@ -365,8 +407,9 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
 
   return (
     <View style={[styles.container, dynamicStyles.container]}>
-      <FlatList
+      <Animated.FlatList
         data={mainItems}
+        itemLayoutAnimation={listLayout}
         ListEmptyComponent={
           <Text style={[styles.errorText, dynamicStyles.detailText]}>All items handled</Text>
         }
@@ -381,17 +424,19 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
               : products[item.productId];
 
           return (
-            <ItemChecklistItem
-              product={displayProduct ?? null}
-              productId={item.productId}
-              orderedQty={item.quantity}
-              pickedQty={pickedItems[item.productId] ?? 0}
-              issue={issue}
-              onMarkFound={() => handleMarkFound(item.productId, item.quantity)}
-              onOpenDetail={() => setDetailTarget(item.productId)}
-              onMarkOutOfStock={() => handleMarkOutOfStock(item.productId)}
-              onSubstitute={() => handleOpenSubstitute(item.productId)}
-            />
+            <Animated.View exiting={itemExit}>
+              <ItemChecklistItem
+                product={displayProduct ?? null}
+                productId={item.productId}
+                orderedQty={item.quantity}
+                pickedQty={pickedItems[item.productId] ?? 0}
+                issue={issue}
+                onMarkFound={() => handleMarkFound(item.productId, item.quantity)}
+                onOpenDetail={() => setDetailTarget(item.productId)}
+                onMarkOutOfStock={() => handleMarkOutOfStock(item.productId)}
+                onSubstitute={() => handleOpenSubstitute(item.productId)}
+              />
+            </Animated.View>
           );
         }}
       />

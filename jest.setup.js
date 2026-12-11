@@ -10,3 +10,7 @@ jest.mock('@react-native-community/geolocation', () => ({
   __esModule: true,
   default: { watchPosition: jest.fn(() => 1), clearWatch: jest.fn() },
 }));
+
+// Reanimated needs its native module; the mock stands in for it under Jest.
+jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
+jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
