@@ -504,6 +504,8 @@ Why: "1 1lb bag" read as "11lb bag" to a tired or rushed shopper. Separating qua
 Alternatives: "(1)" (thin, disappears at a glance); a quantity badge on the photo corner (the corner holds the Unsplash credit button, kept for licensing); "Pick 1" (longer to read). Amber for the pill was rejected: amber means short/substituted in this theme.
 Verified live in dark (and the pill colour is theme-inverse, so it holds in light).
 
+**D13a update (2026-12-11): unit joins the quantity on one line when it is a word.** Feedback from review: "×1" over "gallon" / "dozen" read as two separate things. Now "×1 gallon", "×2 gallon" (pill on the count only), "×3 dozen". The pill is now brand green (`primary` with `onPrimary` text: dark green in light mode, mint in dark) instead of the neutral inverse, on request; amber stays reserved for short/substituted. Units that start with a digit ("1lb bag", "16oz jar") stay on their own line below, because "×1 1lb bag" brings back the run-together "11lb" problem D13a was fixing. "each" items still show no unit. Verified live in light mode (screenshots 15, 16 in `docs/ui-audit/phase2-light/`).
+
 **D13b. Barcode last 4 on the shopper item card.** (decided 2026-12-02)
 What: the shopper card shows "SKU: …3619" (last 4 of the product's `barcode`) between the price and the Found button; the detail sheet shows the full code. Both are labelled "SKU" (the field is still `barcode`). Customer screens are unchanged.
 Why: shoppers tell similar items apart (organic vs conventional, same item in different sizes) by the last 4 digits of the code, as in the production seller app.

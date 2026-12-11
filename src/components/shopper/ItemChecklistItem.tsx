@@ -54,10 +54,10 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
       color: theme.colors.onSurface,
     },
     qtyPillMulti: {
-      backgroundColor: theme.colors.onSurface,
+      backgroundColor: theme.colors.primary,
     },
     qtyTextMulti: {
-      color: theme.colors.surface,
+      color: theme.colors.onPrimary,
     },
     detail: {
       ...tabularNums,
@@ -154,6 +154,8 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
     return null;
   };
 
+  const inlineUnit = !!product && product.unit !== 'each' && !/^\d/.test(product.unit);
+
   return (
     <Card style={[styles.card, dynamicStyles.card]} elevation={1}>
       <Pressable onPress={issue ? undefined : onOpenDetail}>
@@ -162,17 +164,25 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
         <View style={styles.headerRow}>
           <View style={{ width: imageSize }}>
             {product && <ProductImage product={product} size={imageSize} />}
-            {/* quantity on its own line so it can't run into a unit like "1lb bag";
-                above 1 gets a high-contrast pill (neutral: amber is for short/substituted) */}
-            <View style={[styles.qtyPill, orderedQty > 1 && dynamicStyles.qtyPillMulti]}>
-              <Text
-                variant="headlineSmall"
-                style={[styles.qty, orderedQty > 1 ? dynamicStyles.qtyTextMulti : dynamicStyles.name]}
-              >
-                ×{orderedQty}
-              </Text>
+            {/* "×2 gallon" on one line. A unit that starts with a digit ("1lb bag") would
+                run into the count ("×1 1lb bag" reads as 11lb), so it drops to its own line.
+                Above 1 the count gets a high-contrast brand-green pill (amber is for short/substituted) */}
+            <View style={styles.qtyRow}>
+              <View style={[styles.qtyPill, orderedQty > 1 && dynamicStyles.qtyPillMulti]}>
+                <Text
+                  variant="headlineSmall"
+                  style={[styles.qty, orderedQty > 1 ? dynamicStyles.qtyTextMulti : dynamicStyles.name]}
+                >
+                  ×{orderedQty}
+                </Text>
+              </View>
+              {inlineUnit && product && (
+                <Text variant="titleMedium" style={[styles.unitInline, dynamicStyles.detail]}>
+                  {product.unit}
+                </Text>
+              )}
             </View>
-            {product && product.unit !== 'each' && (
+            {product && product.unit !== 'each' && !inlineUnit && (
               <Text variant="bodySmall" style={[styles.unit, dynamicStyles.detail]}>
                 {product.unit}
               </Text>
@@ -270,8 +280,17 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: spacing.xs,
   },
+  qtyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    columnGap: spacing.xs,
+  },
+  unitInline: {
+    flexShrink: 1,
+  },
   qtyPill: {
-    alignSelf: 'center',
     marginTop: spacing.xs,
     marginBottom: spacing.xs,
     paddingHorizontal: spacing.md,
