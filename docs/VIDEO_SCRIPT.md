@@ -515,6 +515,16 @@ The fixes, in the same order: make triggers edge-based (compare old and new docu
 
 **Before filming, verify:** the two linked pages are current (the FCM page describes collapsing for messages not yet delivered; the Apple page is the Human Interface Guidelines on managing notifications); the Android tag-replacement claim against the `NotificationManager` reference; and that you describe the three cases as your own experience of the production app, never as a diagnosis of it.
 
+### Substitution and out-of-stock notice: built vs. what production needs
+
+`[SCREEN: the in-app banner on a customer screen, then a slide listing the production steps]`
+
+**Built:** an in-app banner that appears on any customer screen while the app is open and opens the order when tapped. No backend change.
+
+**Say this:** "If this were a production app, the banner is the part that only works while you're looking at the phone. To reach a customer with the app closed you need push: a provider like FCM, a store of device tokens, a server trigger that fires when an item's status *changes*, a stable key so a retry can't send it twice, and a deep link straight to the order. I stopped at the banner on purpose, because everything after it is backend work."
+
+Steps and reasoning are in `DESIGN_DECISIONS.md` D14a. Don't claim Appwrite Messaging is a fit until you've checked its current docs.
+
 ---
 
 ## 16. Pain points #6 and #3: designed, not built

@@ -509,3 +509,18 @@ What: the shopper card shows "SKU: …3619" (last 4 of the product's `barcode`) 
 Why: shoppers tell similar items apart (organic vs conventional, same item in different sizes) by the last 4 digits of the code, as in the production seller app.
 Data: the `barcode` attribute already existed (README, String 50, optional) but was empty for all 100+ products. `scripts/addProductBarcodes.js` filled the dev catalog with made-up 12-digit UPC-A codes (valid check digit) whose last 4 digits are unique across the catalog. It is idempotent and skips products that already have a barcode. These are test values, not real UPCs.
 Left open: the seed script (`scripts/seedProducts.js`) still only sets a barcode on Bananas, so a freshly seeded catalog needs the new script run once. Barcode is also the field a future camera-scan feature would match against.
+
+**D14. Substitution and out-of-stock notice: in-app banner now, push as a talking point.** (decided 2026-12-11)
+What: a global, non-blocking banner (never a modal) tells the customer when the shopper proposes a substitute or marks an item out of stock. It shows on any customer screen while the app is open, and tapping it opens the order. `CustomerOrderContext` diffs `itemIssues` on the realtime update, the same way it already toasts `ready_for_pickup`. Out-of-stock is information only (no refund action: that needs backend work). Approve/reject of a substitute stays on the order screen.
+Why: today the customer only learns of a change by opening that order's detail screen (pain point P2). No backend change and no new dependency, which keeps to the "don't touch Appwrite backend logic" rule.
+Alternatives: real push (below, rejected for this app: new native dependency plus a Function change); a timeout on unanswered substitutions (backend, product decision); leave as is.
+Known limit: reaches only a customer whose app is open. A closed or backgrounded app gets nothing, so a shopper waiting on a substitution answer can still be blocked.
+
+**D14a. If this were a production app (talking point, not built).** Closed-app delivery needs, in order:
+1. A push provider (FCM on Android, APNs on iOS) and a native client library, plus the Android 13+ notification permission prompt.
+2. A device-token store: one row per user and device, refreshed on token change, pruned when the provider reports a token invalid.
+3. A server trigger: the existing auto-assignment Function (or a sibling) fires when `Orders.itemIssues` changes, compares old and new, and sends one message per *new* issue. Edge-triggered, not level-triggered, or every unrelated write re-notifies (see script section 15).
+4. A stable message key (`orderId:productId:status`) so a retry or a second channel can't duplicate, and suppression when the app is in the foreground (the banner already covers that case).
+5. Deep link from the notification straight to the order, and a no-op if that order is already open.
+6. User controls: per-category opt-out, and a timeout/fallback for a substitution the customer never answers so the shopper isn't blocked forever.
+Appwrite Messaging offers push providers, which would be the natural fit here; verify that against its current docs before saying so on camera.
