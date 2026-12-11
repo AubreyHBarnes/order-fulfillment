@@ -44,6 +44,7 @@ import { useAuth } from '../../context/AuthContext';
 import { getOutForDeliveryOrdersByShopperId } from '../../services/orderService';
 import { getUserProfilesByIds, getCustomerDisplayName } from '../../services/userService';
 import { subscribeToOrders } from '../../services/realtimeService';
+import TripProgress from '../../components/shopper/TripProgress';
 import { completeOrder } from '../../services/functionActionService';
 import type { Order, UserProfile } from '../../types';
 
@@ -234,6 +235,7 @@ const DropOffsScreen: React.FC = () => {
     return (
       <Card style={[styles.card, dynamicStyles.card]} elevation={1}>
         <Card.Content style={styles.cardContent}>
+          <TripProgress orderId={order.$id} kind="delivery" stage={isDelivering ? 3 : 2} />
           <Text variant="titleMedium" style={[styles.customerName, dynamicStyles.customerName]}>
             {customerName}
           </Text>

@@ -31,6 +31,7 @@ import { useAuth } from '../../context/AuthContext';
 import { getOrderById } from '../../services/orderService';
 import { completeOrder, releaseAfterCompletion } from '../../services/functionActionService';
 import { parseItemsString, parsePickedItemsString, parseItemIssues } from '../../utils/orderItems';
+import TripProgress from '../../components/shopper/TripProgress';
 import CompletionSummary from '../../components/shopper/CompletionSummary';
 import type { ShopperStackParamList, Order } from '../../types';
 
@@ -45,6 +46,7 @@ const OrderCompletionScreen: React.FC<OrderCompletionScreenProps> = ({ route, na
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
 
   const dynamicStyles = {
     container: {
@@ -91,6 +93,7 @@ const OrderCompletionScreen: React.FC<OrderCompletionScreenProps> = ({ route, na
       }
 
       await releaseAfterCompletion();
+      setConfirmed(true);
       // Whether a new order gets auto-assigned off the back of that
       // write is now decided asynchronously by the auto-assignment
       // Function - ShopperAssignmentContext's NewAssignmentModal
@@ -139,6 +142,12 @@ const OrderCompletionScreen: React.FC<OrderCompletionScreenProps> = ({ route, na
 
   return (
     <View style={[styles.container, dynamicStyles.container]}>
+      {/* moves on as soon as the shopper confirms; back to Checkout if the request fails */}
+      <TripProgress
+        orderId={order.$id}
+        kind={isPickup ? 'pickup' : 'delivery'}
+        stage={submitting || confirmed ? 2 : 1}
+      />
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <Text variant="headlineSmall" style={styles.title}>
           Order #{order.$id.slice(-8).toUpperCase()}

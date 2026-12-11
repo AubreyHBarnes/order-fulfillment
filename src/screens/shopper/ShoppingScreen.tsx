@@ -50,6 +50,7 @@ import {
 import ItemChecklistItem from '../../components/shopper/ItemChecklistItem';
 import ItemDetailSheet from '../../components/shopper/ItemDetailSheet';
 import HandledItemsSheet, { type HandledRow } from '../../components/shopper/HandledItemsSheet';
+import TripProgress from '../../components/shopper/TripProgress';
 import SubstitutionPickerModal from '../../components/shopper/SubstitutionPickerModal';
 import OrderNoLongerAssignedModal from '../../components/shopper/OrderNoLongerAssignedModal';
 import type { ShopperStackParamList, Product } from '../../types';
@@ -103,6 +104,7 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [isPickup, setIsPickup] = useState(false);
   const [orderedItems, setOrderedItems] = useState<{ productId: string; quantity: number }[]>([]);
   const [products, setProducts] = useState<Record<string, Product | null>>({});
   const [substituteProducts, setSubstituteProducts] = useState<Record<string, Product>>({});
@@ -151,6 +153,7 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
       const picked = parsePickedItemsString(order.pickedItems);
       const parsedIssues = parseItemIssues(order.itemIssues ?? '');
 
+      setIsPickup(order.deliveryAddress.startsWith('PICKUP:'));
       setOrderedItems(items);
       setPickedItems(picked);
       setIssues(parsedIssues);
@@ -407,6 +410,7 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
 
   return (
     <View style={[styles.container, dynamicStyles.container]}>
+      <TripProgress orderId={orderId} kind={isPickup ? 'pickup' : 'delivery'} stage={0} />
       <Animated.FlatList
         data={mainItems}
         itemLayoutAnimation={listLayout}
