@@ -11,6 +11,7 @@
 import React from 'react';
 import { View, StyleSheet, Modal, Pressable, SectionList } from 'react-native';
 import { Text, IconButton } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, fontFamilies, spacing, tabularNums } from '../../theme';
 
 export interface HandledRow {
@@ -36,17 +37,28 @@ const HandledItemsSheet: React.FC<HandledItemsSheetProps> = ({
   onClose,
 }) => {
   const theme = useAppTheme();
+  const insets = useSafeAreaInsets();
   const sections = [
     { title: `Found (${found.length})`, data: found },
     { title: `Unavailable (${unavailable.length})`, data: unavailable },
   ];
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
       <Pressable style={[styles.overlay, { backgroundColor: theme.custom.scrim }]} onPress={onClose}>
         <Pressable
           onPress={() => {}}
-          style={[styles.sheet, { backgroundColor: theme.colors.elevation.level3 }]}
+          style={[
+            styles.sheet,
+            { backgroundColor: theme.colors.elevation.level3, paddingBottom: spacing.xl + insets.bottom },
+          ]}
         >
           <View style={styles.header}>
             <Text variant="titleLarge" style={[styles.title, { color: theme.colors.onSurface }]}>

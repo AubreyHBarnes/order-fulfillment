@@ -11,6 +11,7 @@
 import React from 'react';
 import { View, StyleSheet, Modal, Pressable, useWindowDimensions } from 'react-native';
 import { Text, IconButton, Button } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, fontFamilies, minTouchTarget, radius, spacing, tabularNums } from '../../theme';
 import { formatPrice } from '../../services/productService';
 import ProductImage from '../common/ProductImage';
@@ -38,15 +39,26 @@ const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
   onClose,
 }) => {
   const theme = useAppTheme();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const imageSize = Math.min(width - spacing.xl * 2, 280);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
       <Pressable style={[styles.overlay, { backgroundColor: theme.custom.scrim }]} onPress={onClose}>
         <Pressable
           onPress={() => {}}
-          style={[styles.sheet, { backgroundColor: theme.colors.elevation.level3 }]}
+          style={[
+            styles.sheet,
+            { backgroundColor: theme.colors.elevation.level3, paddingBottom: spacing.xl + insets.bottom },
+          ]}
         >
           <View style={styles.closeRow}>
             <IconButton icon="close" onPress={onClose} />
