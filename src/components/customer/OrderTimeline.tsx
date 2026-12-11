@@ -2,13 +2,29 @@
  * Order Timeline Component
  * File: src/components/customer/OrderTimeline.tsx
  *
- * Displays order status progression as a vertical timeline
+ * Displays order status progression as a vertical timeline.
+ *
+ * When the status moves on (a realtime update while the customer watches),
+ * the line fills down to the new step, the dots change colour as it passes
+ * and the new current dot pulses. First render draws in place with no
+ * animation. See DESIGN_DECISIONS.md D16.
  */
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
-import { useAppTheme, fontFamilies, radius, spacing } from '../../theme';
+import Animated, {
+  Easing,
+  ReduceMotion,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { useAppTheme, duration, easing, fontFamilies, radius, spacing } from '../../theme';
 import type { OrderTimelineProps, OrderStatus } from '../../types';
 
 /**
@@ -67,6 +83,71 @@ const getStatusLabel = (status: OrderStatus): string => {
   }
 };
 
+const clamp01 = (n: number): number => {
+  'worklet';
+  return Math.min(1, Math.max(0, n));
+};
+
+/**
+ * One dot. `progress` is the (fractional) index of the current step: a dot
+ * is empty before progress reaches it, the current colour at it, and the
+ * completed colour once progress has moved a step past it.
+ */
+const StepDot: React.FC<{ index: number; progress: SharedValue<number>; isCurrent: boolean }> = ({
+  index,
+  progress,
+  isCurrent,
+}) => {
+  const theme = useAppTheme();
+  const pending = theme.custom.textDisabled;
+  const current = theme.colors.primary;
+  const done = theme.custom.success;
+  const pulse = useSharedValue(1);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    // pulse when a step becomes current after mount, once the line has arrived
+    if (mounted.current && isCurrent) {
+      const ms = duration.fast;
+      pulse.value = withDelay(
+        duration.base,
+        withSequence(
+          withTiming(1.3, { duration: ms, reduceMotion: ReduceMotion.System }),
+          withTiming(1, { duration: ms, reduceMotion: ReduceMotion.System })
+        ),
+        ReduceMotion.System
+      );
+    }
+    mounted.current = true;
+  }, [isCurrent, pulse]);
+
+  const ring = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(progress.value, [index - 1, index, index + 1], [pending, current, done]),
+    transform: [{ scale: pulse.value }],
+  }));
+  const fill = useAnimatedStyle(() => ({
+    opacity: clamp01(progress.value - (index - 1)),
+    backgroundColor: interpolateColor(progress.value, [index, index + 1], [current, done]),
+  }));
+
+  return (
+    <Animated.View style={[styles.dot, ring]}>
+      <Animated.View style={[styles.dotFill, fill]} />
+    </Animated.View>
+  );
+};
+
+/** Line below step `index`: fills with the success colour as progress passes it. */
+const StepLine: React.FC<{ index: number; progress: SharedValue<number> }> = ({ index, progress }) => {
+  const theme = useAppTheme();
+  const fill = useAnimatedStyle(() => ({ height: `${clamp01(progress.value - index) * 100}%` }));
+  return (
+    <View style={[styles.line, { backgroundColor: theme.custom.textDisabled }]}>
+      <Animated.View style={[styles.lineFill, { backgroundColor: theme.custom.success }, fill]} />
+    </View>
+  );
+};
+
 const OrderTimeline: React.FC<OrderTimelineProps> = ({ order }) => {
   const theme = useAppTheme();
   const isPickup = order.deliveryAddress.startsWith('PICKUP:');
@@ -74,25 +155,24 @@ const OrderTimeline: React.FC<OrderTimelineProps> = ({ order }) => {
   const currentStatusIndex = getStatusIndex(order.status, statusOrder);
   const isCancelled = order.status === 'cancelled';
 
+  // starts at the current step (no animation on first render), then eases to each new one
+  const progress = useSharedValue(Math.max(currentStatusIndex, 0));
+  useEffect(() => {
+    progress.value = withTiming(Math.max(currentStatusIndex, 0), {
+      duration: duration.slow,
+      easing: Easing.bezier(...easing.emphasized),
+      reduceMotion: ReduceMotion.System,
+    });
+  }, [currentStatusIndex, progress]);
+
   const dynamicStyles = {
     completedDot: {
       backgroundColor: theme.custom.success,
       borderColor: theme.custom.success,
     },
-    currentDot: {
-      backgroundColor: theme.colors.primary,
-      borderColor: theme.colors.primary,
-    },
-    pendingDot: {
-      backgroundColor: 'transparent',
-      borderColor: theme.custom.textDisabled,
-    },
     cancelledDot: {
       backgroundColor: theme.colors.error,
       borderColor: theme.colors.error,
-    },
-    completedLine: {
-      backgroundColor: theme.custom.success,
     },
     pendingLine: {
       backgroundColor: theme.custom.textDisabled,
@@ -114,26 +194,7 @@ const OrderTimeline: React.FC<OrderTimelineProps> = ({ order }) => {
     const isPending = index > currentStatusIndex;
     const isLast = index === statusOrder.length - 1;
 
-    let dotStyle;
-    let lineStyle;
-    let textStyle;
-
-    if (isCancelled && status === 'pending') {
-      dotStyle = dynamicStyles.cancelledDot;
-      textStyle = dynamicStyles.completedText;
-    } else if (isCompleted) {
-      dotStyle = dynamicStyles.completedDot;
-      lineStyle = dynamicStyles.completedLine;
-      textStyle = dynamicStyles.completedText;
-    } else if (isCurrent) {
-      dotStyle = dynamicStyles.currentDot;
-      lineStyle = dynamicStyles.pendingLine;
-      textStyle = dynamicStyles.completedText;
-    } else {
-      dotStyle = dynamicStyles.pendingDot;
-      lineStyle = dynamicStyles.pendingLine;
-      textStyle = dynamicStyles.pendingText;
-    }
+    const textStyle = isPending ? dynamicStyles.pendingText : dynamicStyles.completedText;
 
     // Only the order's placement time is stored; later steps have no timestamp
     // of their own, so showing orderDate on them would be wrong.
@@ -142,8 +203,8 @@ const OrderTimeline: React.FC<OrderTimelineProps> = ({ order }) => {
     return (
       <View key={status} style={styles.stepContainer}>
         <View style={styles.dotColumn}>
-          <View style={[styles.dot, dotStyle]} />
-          {!isLast && <View style={[styles.line, lineStyle]} />}
+          <StepDot index={index} progress={progress} isCurrent={isCurrent} />
+          {!isLast && <StepLine index={index} progress={progress} />}
         </View>
 
         <View style={styles.contentColumn}>
@@ -237,11 +298,18 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: radius.sm,
     borderWidth: 2,
+    overflow: 'hidden',
+  },
+  dotFill: {
+    ...StyleSheet.absoluteFillObject,
   },
   line: {
     flex: 1,
     width: 2,
     marginVertical: spacing.xs,
+  },
+  lineFill: {
+    width: 2,
   },
   contentColumn: {
     flex: 1,
