@@ -548,3 +548,22 @@ What: `ModalCard` (new-order, order-claimed, no-longer-assigned, interrupted, ar
 Why: in light mode the dim scrim stopped short of the status bar and the bottom nav bar, leaving bright strips at both edges (visible on the "New Order Assigned" modal).
 Not changed: the status dropdown modal in `ShopperStatusDropdown`, which positions itself from measured coordinates and would need its own check.
 Verified live in light mode: New Order Assigned and Photo credit (screenshots 19, 20 in `docs/ui-audit/phase2-light/`).
+
+## Phase 3: states and polish (2026-12-11)
+
+Scope chosen: loading skeletons, empty states, offline and error states, a dev-only style guide. Splash screen and app icon deferred (needs a native rebuild and a logo).
+
+**D18. Loading, empty, offline and error states share one pattern.**
+What: new shared pieces in `src/components/common/`: `Skeleton` (+ `ScreenSkeletons`: product grid, card list, shopper item list, order detail), `EmptyState` (icon, headline, one line, optional button), `ErrorState` (retry button; says "You're offline" in gray when the connectivity check agrees, "Couldn't load X" in the needs-action red otherwise), and `OfflineBanner`. Wired into customer home, orders, order detail, cart, and the shopper's tasks, drop offs, check-ins, shopping and task-detail screens. The home screen no longer swaps itself for a full-screen spinner on search or category change: the header and search bar stay and only the grid becomes skeletons.
+Why: Clear and Seamless. A spinner says nothing about what is coming and the screen then jumps; a skeleton keeps the layout still. Before, every screen had its own wording and styling for empty and error ("Oops! Something went wrong", raw error strings, an emoji cart), and a failed load had no retry. A shopper in a store dead spot needs to know it is the network, not the app.
+Offline detection (`ConnectivityContext`, `utils/connectivity.ts`): no native dependency. A request to the Appwrite health endpoint every 20s (5s after a failure) and on returning to the foreground; two failures in a row flip to offline, one success flips back. Alternative rejected: `@react-native-community/netinfo` (native module, APK rebuild, and it reports "connected to wifi", not "can reach our server").
+Motion: skeleton pulse 0.45 to 1 over 800ms (emphasized easing); still when the phone asks for reduced motion. The banner slides like the item-issue banner (D14).
+Banner placement: floating pill just under the standard 56dp header, never over a title, taps pass through. Gray ("unavailable") not red: being offline is a condition, not an action. Top of the screen was tried first and covered the header title.
+Verified live in light mode: skeletons on home grid, orders, drop offs and check-ins; empty states on cart and check-ins; with the emulator's network off, the banner appears after about 30s and the drop-offs screen shows "You're offline" with Try again; on reconnect the banner leaves and Try again loads the list. Screenshots in `docs/ui-audit/phase3-light/`.
+Not changed: checkout, order-confirmation and order-completion keep their short spinners (they appear for a moment after an action, not as a first load), and failed writes still use the existing alerts.
+Known limits: banner appears about 30s after losing the network (two probes, by design); on phones with a centered camera cutout the banner sits below the header so it does not collide. Test count 156 to 159.
+
+**D19. Dev-only style guide.**
+What: `src/screens/dev/StyleGuideScreen.tsx` shows the brand colors with hex values, the four status colors, every type style, buttons, the quantity pill, the trip progress strip (tap a stage), the motion tokens (replay), skeletons, an empty state and an error state, with a Light / Dark / System switch at the top. Registered only when `__DEV__`; reached from "Style guide (dev)" on the login screen and shopper settings, and a palette icon in the customer home header.
+Why: one place to check a token change in both modes, and a portfolio and video asset that shows the system rather than describing it.
+Verified live in light and dark.

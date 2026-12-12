@@ -53,6 +53,8 @@ import {
   OrderCompletionScreen,
   ShopperSettingsScreen,
 } from '../screens/shopper';
+import StyleGuideScreen from '../screens/dev/StyleGuideScreen';
+import OfflineBanner from '../components/common/OfflineBanner';
 import { fontFamilies, spacing, useAppTheme } from '../theme';
 
 // Debug/Development Screens (kept for testing, not in main flow)
@@ -269,6 +271,7 @@ const AppNavigator: React.FC = () => {
 
   return (
     <NavigationContainer theme={navTheme}>
+      <OfflineBanner />
       {/**
        * CONDITIONAL NAVIGATION:
        * Three separate navigation stacks based on auth state and role
@@ -362,6 +365,13 @@ const AppNavigator: React.FC = () => {
            * - Terms of Service
            * - Privacy Policy
            */}
+          {__DEV__ && (
+            <AuthStack.Screen
+              name="StyleGuide"
+              component={StyleGuideScreen}
+              options={{ headerShown: true, title: 'Style guide' }}
+            />
+          )}
         </AuthStack.Navigator>
       ) : userProfile?.role === 'shopper' ? (
         // ========================================================
@@ -467,6 +477,9 @@ const AppNavigator: React.FC = () => {
               title: 'Settings',
             }}
           />
+          {__DEV__ && (
+            <ShopperStack.Screen name="StyleGuide" component={StyleGuideScreen} options={{ title: 'Style guide' }} />
+          )}
         </ShopperStack.Navigator>
         </ShopperAssignmentProvider>
       ) : (
@@ -621,6 +634,9 @@ const AppNavigator: React.FC = () => {
            * Can navigate manually if needed:
            * navigation.navigate('TestConnection')
            */}
+          {__DEV__ && (
+            <MainStack.Screen name="StyleGuide" component={StyleGuideScreen} options={{ title: 'Style guide' }} />
+          )}
         </MainStack.Navigator>
         </CustomerOrderProvider>
       )}

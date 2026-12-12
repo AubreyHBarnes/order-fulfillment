@@ -41,7 +41,7 @@ type ShopperSettingsScreenProps = NativeStackScreenProps<
   'ShopperSettings'
 >;
 
-const ShopperSettingsScreen: React.FC<ShopperSettingsScreenProps> = () => {
+const ShopperSettingsScreen: React.FC<ShopperSettingsScreenProps> = ({ navigation }) => {
   const theme = useAppTheme();
   const { logout, userProfile } = useAuth();
   const { themeMode, setThemeMode } = useThemeMode();
@@ -104,6 +104,15 @@ const ShopperSettingsScreen: React.FC<ShopperSettingsScreenProps> = () => {
             ]}
           />
         </View>
+
+        {__DEV__ && (
+          <>
+            <Divider style={styles.divider} />
+            <Button mode="text" icon="palette-outline" onPress={() => navigation.navigate('StyleGuide')}>
+              Style guide (dev)
+            </Button>
+          </>
+        )}
 
         <Divider style={styles.divider} />
 

@@ -29,9 +29,11 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, ScrollView, StyleSheet, Alert } from 'react-native';
-import { Text, Card, Button, ActivityIndicator, Divider } from 'react-native-paper';
+import { Text, Card, Button, Divider } from 'react-native-paper';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '../../context/AuthContext';
+import ErrorState from '../../components/common/ErrorState';
+import { OrderDetailSkeleton } from '../../components/common/ScreenSkeletons';
 import { useAppTheme, fontFamilies, spacing, tabularNums } from '../../theme';
 import { getOrderById } from '../../services/orderService';
 import { cancelOrder, respondToSubstitution } from '../../services/functionActionService';
@@ -88,7 +90,6 @@ const formatDeliveryAddress = (address: string): string => {
 
 const OrderDetailScreen: React.FC<OrderDetailScreenProps> = ({
   route,
-  navigation,
 }) => {
   const { orderId } = route.params;
   const theme = useAppTheme();
@@ -323,34 +324,23 @@ const OrderDetailScreen: React.FC<OrderDetailScreenProps> = ({
 
   if (loading) {
     return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, dynamicStyles.detailText]}>
-          Loading order...
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <OrderDetailSkeleton />
       </View>
     );
   }
 
   if (error || !order) {
     return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <Text variant="headlineSmall" style={dynamicStyles.errorText}>
-          Order Not Found
-        </Text>
-        <Text
-          variant="bodyMedium"
-          style={[styles.errorText, dynamicStyles.detailText]}
-        >
-          {error ?? 'Unable to load order details.'}
-        </Text>
-        <Button
-          mode="contained"
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-        >
-          Go Back
-        </Button>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <ErrorState
+          what="this order"
+          onRetry={async () => {
+            setLoading(true);
+            await loadOrder();
+            setLoading(false);
+          }}
+        />
       </View>
     );
   }

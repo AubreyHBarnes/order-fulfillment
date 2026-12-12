@@ -146,6 +146,11 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
               <Text style={[styles.registerLink, dynamicStyles.registerLink]}>Sign Up</Text>
             </TouchableOpacity>
           </View>
+          {__DEV__ && (
+            <TouchableOpacity onPress={() => navigation.navigate('StyleGuide')} style={{ alignSelf: 'center', padding: 12 }}>
+              <Text style={[styles.registerLink, dynamicStyles.registerLink]}>Style guide (dev)</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

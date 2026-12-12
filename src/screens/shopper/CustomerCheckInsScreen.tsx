@@ -35,11 +35,13 @@ import {
   StyleSheet,
   FlatList,
   RefreshControl,
-  ActivityIndicator,
   Alert,
 } from 'react-native';
 import { Text, Icon, Card, Button } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
+import EmptyState from '../../components/common/EmptyState';
+import ErrorState from '../../components/common/ErrorState';
+import { CardListSkeleton } from '../../components/common/ScreenSkeletons';
 import { useAppTheme, fontFamilies, radius, spacing, tabularNums } from '../../theme';
 import { getActiveArrivals } from '../../services/arrivalService';
 import { getOrderById, getArrivingSoonOrders } from '../../services/orderService';
@@ -369,36 +371,17 @@ const CustomerCheckInsScreen: React.FC = () => {
   };
 
   const renderEmptyState = (): React.ReactElement => (
-    <View style={styles.emptyContainer}>
-      <Icon source="account-check" size={64} color={theme.custom.textDisabled} />
-      <Text variant="titleMedium" style={[styles.emptyTitle, dynamicStyles.emptyText]}>
-        No customers waiting
-      </Text>
-      <Text variant="bodyMedium" style={[styles.emptySubtitle, dynamicStyles.emptyText]}>
-        Customers who arrive for pickup will appear here
-      </Text>
-    </View>
-  );
-
-  const renderErrorState = (): React.ReactElement => (
-    <View style={styles.emptyContainer}>
-      <Icon source="alert-circle" size={64} color={theme.colors.error} />
-      <Text variant="titleMedium" style={[styles.emptyTitle, dynamicStyles.errorText]}>
-        Unable to load check-ins
-      </Text>
-      <Text variant="bodyMedium" style={[styles.emptySubtitle, dynamicStyles.emptyText]}>
-        {error}
-      </Text>
-    </View>
+    <EmptyState
+      icon="account-check-outline"
+      title="No customers waiting"
+      message="Customers who arrive for pickup will appear here."
+    />
   );
 
   if (loading && !refreshing) {
     return (
-      <View style={[styles.loadingContainer, dynamicStyles.container]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text variant="bodyMedium" style={{ color: theme.custom.textSecondary, marginTop: spacing.lg }}>
-          Loading check-ins...
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <CardListSkeleton label="Loading check-ins" />
       </View>
     );
   }
@@ -406,7 +389,7 @@ const CustomerCheckInsScreen: React.FC = () => {
   if (error && checkIns.length === 0) {
     return (
       <View style={[styles.container, dynamicStyles.container]}>
-        {renderErrorState()}
+        <ErrorState what="check-ins" onRetry={() => fetchCheckIns()} />
       </View>
     );
   }

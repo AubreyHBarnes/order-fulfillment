@@ -404,6 +404,7 @@ export type AuthStackParamList = {
   Login: undefined;
   Register: undefined;
   ForgotPassword: undefined;
+  StyleGuide: undefined; // dev only
 };
 
 /**
@@ -428,6 +429,7 @@ export type MainStackParamList = {
   OrderDetail: { orderId: string };
   Profile: undefined;
   TestConnection: undefined;
+  StyleGuide: undefined; // dev only
 };
 
 /**
@@ -808,6 +810,7 @@ export type ShopperStackParamList = {
   Shopping: { orderId: string };
   OrderCompletion: { orderId: string };
   ShopperSettings: undefined;
+  StyleGuide: undefined; // dev only
 };
 
 // ============================================================

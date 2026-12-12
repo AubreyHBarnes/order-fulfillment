@@ -34,11 +34,13 @@ import {
   Text,
   Chip,
   Badge,
-  ActivityIndicator,
   Icon,
 } from 'react-native-paper';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCart } from '../../context/CartContext';
+import ErrorState from '../../components/common/ErrorState';
+import EmptyState from '../../components/common/EmptyState';
+import { ProductGridSkeleton } from '../../components/common/ScreenSkeletons';
 import { useAppTheme, fontFamilies, radius, spacing } from '../../theme';
 import {
   getAllProducts,
@@ -489,24 +491,17 @@ const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
    * - Opportunity to guide user
    */
   const renderEmptyState = (): React.ReactElement | null => {
-    /**
-     * WHY CHECK LOADING?
-     * Don't show "No products" while still loading
-     * Show spinner first, then empty state if really empty
-     */
-    if (loading) return null;
+    // Loading (first load, search, category change): the grid keeps its shape
+    if (loading) return <ProductGridSkeleton />;
 
     return (
-      <View style={styles.emptyContainer}>
-        <Text variant="headlineSmall" style={styles.emptyTitle}>
-          No Products Found
-        </Text>
-        <Text variant="bodyMedium" style={[styles.emptyText, dynamicStyles.emptyText]}>
-          {searchQuery
-            ? `No results for "${searchQuery}"`
-            : 'No products available in this category'}
-        </Text>
-      </View>
+      <EmptyState
+        icon="magnify"
+        title="No products found"
+        message={
+          searchQuery ? `No results for "${searchQuery}". Try a different word.` : 'Nothing in this category right now.'
+        }
+      />
     );
   };
 
@@ -524,15 +519,6 @@ const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
    *   {loading ? <Spinner /> : <ProductList />}
    * Early return is cleaner for full-screen loading
    */
-  if (loading && products.length === 0) {
-    return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, dynamicStyles.loadingText]}>Loading products...</Text>
-      </View>
-    );
-  }
-
   /**
    * WHY CHECK error?
    * - Show user-friendly error message
@@ -542,15 +528,7 @@ const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   if (error && products.length === 0) {
     return (
       <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <Text variant="headlineSmall" style={[styles.errorTitle, dynamicStyles.errorTitle]}>
-          Oops! Something went wrong
-        </Text>
-        <Text variant="bodyMedium" style={[styles.errorText, dynamicStyles.errorText]}>
-          {error}
-        </Text>
-        <TouchableOpacity style={[styles.retryButton, dynamicStyles.retryButton]} onPress={loadInitialData}>
-          <Text style={[styles.retryButtonText, dynamicStyles.retryButtonText]}>Try Again</Text>
-        </TouchableOpacity>
+        <ErrorState what="products" onRetry={loadInitialData} />
       </View>
     );
   }
@@ -564,6 +542,17 @@ const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         </Text>
 
         <View style={styles.headerButtons}>
+          {__DEV__ && (
+            <TouchableOpacity
+              onPress={() => navigation.navigate('StyleGuide')}
+              style={styles.headerButton}
+              accessibilityLabel="Style guide (development only)"
+              accessibilityRole="button"
+            >
+              <Icon source="palette-outline" size={28} color={theme.custom.textSecondary} />
+            </TouchableOpacity>
+          )}
+
           {/* Orders Button */}
           <TouchableOpacity
             onPress={handleOrdersPress}

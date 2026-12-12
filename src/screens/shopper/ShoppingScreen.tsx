@@ -20,7 +20,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useLayoutEffect } from 'react';
-import { View, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import { View, StyleSheet, Alert } from 'react-native';
 import Animated, {
   Easing,
   LinearTransition,
@@ -31,8 +31,11 @@ import Animated, {
   withSequence,
   withSpring,
 } from 'react-native-reanimated';
-import { Text, Button, IconButton, Badge } from 'react-native-paper';
+import { Button, IconButton, Badge } from 'react-native-paper';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import EmptyState from '../../components/common/EmptyState';
+import ErrorState from '../../components/common/ErrorState';
+import { ItemListSkeleton } from '../../components/common/ScreenSkeletons';
 import { useAppTheme, radius, spacing, tabularNums, duration, easing, spring } from '../../theme';
 import { getOrderById } from '../../services/orderService';
 import { updatePickedItems, updateItemIssues } from '../../services/functionActionService';
@@ -136,6 +139,8 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
   // LOAD ORDER + PRODUCTS
   // ============================================================
 
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     const load = async (): Promise<void> => {
       setLoading(true);
@@ -188,7 +193,7 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
     };
 
     load();
-  }, [orderId]);
+  }, [orderId, reloadKey]);
 
   // ============================================================
   // LIVE UPDATE WHILE A SUBSTITUTION IS PENDING CUSTOMER APPROVAL
@@ -386,22 +391,16 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
 
   if (loading) {
     return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, dynamicStyles.detailText]}>Loading order...</Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <ItemListSkeleton />
       </View>
     );
   }
 
   if (error) {
     return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <Text variant="headlineSmall" style={dynamicStyles.errorText}>
-          Unable to load order
-        </Text>
-        <Text variant="bodyMedium" style={[styles.errorText, dynamicStyles.detailText]}>
-          {error}
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <ErrorState what="this order" onRetry={() => setReloadKey((k) => k + 1)} />
       </View>
     );
   }
@@ -415,7 +414,11 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
         data={mainItems}
         itemLayoutAnimation={listLayout}
         ListEmptyComponent={
-          <Text style={[styles.errorText, dynamicStyles.detailText]}>All items handled</Text>
+          <EmptyState
+            icon="check-circle-outline"
+            title="All items handled"
+            message="Review them from the list icon above, then continue."
+          />
         }
         keyExtractor={(item) => item.productId}
         contentContainerStyle={styles.listContent}

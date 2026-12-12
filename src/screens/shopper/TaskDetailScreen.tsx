@@ -54,11 +54,12 @@ import {
   View,
   StyleSheet,
   ScrollView,
-  ActivityIndicator,
   Alert,
 } from 'react-native';
 import { Text, Icon, Card, Divider, Button } from 'react-native-paper';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import ErrorState from '../../components/common/ErrorState';
+import { OrderDetailSkeleton } from '../../components/common/ScreenSkeletons';
 import { useAppTheme, fontFamilies, radius, spacing, tabularNums } from '../../theme';
 import { useAuth } from '../../context/AuthContext';
 import { getOrderById } from '../../services/orderService';
@@ -229,6 +230,8 @@ const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({ route, navigation }
    * 2. Then fetch customer profile and products in parallel
    * 3. This minimizes total loading time
    */
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     const fetchOrderData = async (): Promise<void> => {
       setLoading(true);
@@ -278,7 +281,7 @@ const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({ route, navigation }
     };
 
     fetchOrderData();
-  }, [orderId]);
+  }, [orderId, reloadKey]);
 
   // ============================================================
   // SHOPPER ACTION (claim / start / continue)
@@ -485,11 +488,8 @@ const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({ route, navigation }
   // Loading state
   if (loading) {
     return (
-      <View style={[styles.loadingContainer, dynamicStyles.container]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text variant="bodyMedium" style={{ color: theme.custom.textSecondary, marginTop: spacing.lg }}>
-          Loading order details...
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <OrderDetailSkeleton />
       </View>
     );
   }
@@ -497,14 +497,8 @@ const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({ route, navigation }
   // Error state
   if (error || !order) {
     return (
-      <View style={[styles.errorContainer, dynamicStyles.container]}>
-        <Icon source="alert-circle" size={64} color={theme.colors.error} />
-        <Text variant="titleMedium" style={[styles.errorTitle, dynamicStyles.errorText]}>
-          Unable to load order
-        </Text>
-        <Text variant="bodyMedium" style={{ color: theme.custom.textSecondary, marginTop: spacing.sm }}>
-          {error || 'Order not found'}
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <ErrorState what="this order" onRetry={() => setReloadKey((k) => k + 1)} />
       </View>
     );
   }

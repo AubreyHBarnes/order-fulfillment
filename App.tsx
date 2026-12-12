@@ -21,6 +21,7 @@ import React from 'react';
 import { ThemeProvider } from './src/context/ThemeContext';
 import { AuthProvider } from './src/context/AuthContext';
 import { CartProvider } from './src/context/CartContext';
+import { ConnectivityProvider } from './src/context/ConnectivityContext';
 import AppNavigator from './src/navigation/AppNavigator';
 
 /**
@@ -86,6 +87,7 @@ function App() {
          * - Enables any component to: const { user, login, logout } = useAuth()
          */}
         
+        <ConnectivityProvider>
         <CartProvider>
           {/**
            * WHY CartProvider THIRD?
@@ -118,6 +120,7 @@ function App() {
            */}
           
         </CartProvider>
+        </ConnectivityProvider>
       </AuthProvider>
     </ThemeProvider>
   );
