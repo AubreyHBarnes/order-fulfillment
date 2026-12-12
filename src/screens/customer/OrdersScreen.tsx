@@ -13,10 +13,12 @@ import {
   RefreshControl,
   ListRenderItemInfo,
 } from 'react-native';
-import { Text, ActivityIndicator } from 'react-native-paper';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '../../context/AuthContext';
-import { useAppTheme } from '../../theme';
+import EmptyState from '../../components/common/EmptyState';
+import ErrorState from '../../components/common/ErrorState';
+import { CardListSkeleton } from '../../components/common/ScreenSkeletons';
+import { useAppTheme, spacing } from '../../theme';
 import { getOrdersByCustomerId } from '../../services/orderService';
 import { subscribeToOrders } from '../../services/realtimeService';
 import OrderCard from '../../components/customer/OrderCard';
@@ -102,43 +104,33 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ navigation }) => {
     if (loading) return null;
 
     return (
-      <View style={styles.emptyContainer}>
-        <Text variant="headlineSmall" style={styles.emptyTitle}>
-          No Orders Yet
-        </Text>
-        <Text
-          variant="bodyMedium"
-          style={[styles.emptyText, dynamicStyles.emptyText]}
-        >
-          Your order history will appear here once you place an order.
-        </Text>
-      </View>
+      <EmptyState
+        icon="clipboard-text-outline"
+        title="No orders yet"
+        message="Your order history will appear here once you place an order."
+      />
     );
   };
 
   if (loading) {
     return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, dynamicStyles.emptyText]}>
-          Loading orders...
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <CardListSkeleton label="Loading orders" />
       </View>
     );
   }
 
   if (error && orders.length === 0) {
     return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <Text variant="headlineSmall" style={dynamicStyles.errorText}>
-          Oops! Something went wrong
-        </Text>
-        <Text
-          variant="bodyMedium"
-          style={[styles.errorText, dynamicStyles.emptyText]}
-        >
-          {error}
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <ErrorState
+          what="orders"
+          onRetry={async () => {
+            setLoading(true);
+            await loadOrders();
+            setLoading(false);
+          }}
+        />
       </View>
     );
   }
@@ -172,30 +164,30 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: spacing.xl,
   },
   listContent: {
-    paddingVertical: 12,
+    paddingVertical: spacing.md,
     flexGrow: 1,
   },
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    padding: spacing.xxxl,
   },
   emptyTitle: {
-    marginBottom: 8,
+    marginBottom: spacing.sm,
     textAlign: 'center',
   },
   emptyText: {
     textAlign: 'center',
   },
   loadingText: {
-    marginTop: 16,
+    marginTop: spacing.lg,
   },
   errorText: {
-    marginTop: 8,
+    marginTop: spacing.sm,
     textAlign: 'center',
   },
 });

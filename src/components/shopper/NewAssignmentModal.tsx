@@ -26,7 +26,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Button } from 'react-native-paper';
-import { useAppTheme } from '../../theme';
+import { useAppTheme, spacing } from '../../theme';
 import ModalCard, { Details, OrderId, DetailText } from './ModalCard';
 import type { NewAssignmentModalProps } from '../../types';
 
@@ -73,7 +73,7 @@ const NewAssignmentModal: React.FC<NewAssignmentModalProps> = ({
 const styles = StyleSheet.create({
   buttonRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: spacing.md,
   },
   button: {
     flex: 1,

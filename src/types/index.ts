@@ -23,6 +23,7 @@ export interface Product extends Models.Document {
   unit: string;
   inStock: boolean;
   aisle?: string;
+  barcode?: string;
   description?: string;
   imageURL?: string;
   // Unsplash credit for imageURL, shown behind the image's info badge
@@ -403,6 +404,7 @@ export type AuthStackParamList = {
   Login: undefined;
   Register: undefined;
   ForgotPassword: undefined;
+  StyleGuide: undefined; // dev only
 };
 
 /**
@@ -427,6 +429,7 @@ export type MainStackParamList = {
   OrderDetail: { orderId: string };
   Profile: undefined;
   TestConnection: undefined;
+  StyleGuide: undefined; // dev only
 };
 
 /**
@@ -807,6 +810,7 @@ export type ShopperStackParamList = {
   Shopping: { orderId: string };
   OrderCompletion: { orderId: string };
   ShopperSettings: undefined;
+  StyleGuide: undefined; // dev only
 };
 
 // ============================================================
@@ -1021,7 +1025,7 @@ export interface ItemChecklistItemProps {
   pickedQty: number;
   issue: ItemIssue | null;
   onMarkFound: () => void;
-  onQuantityChange: (qty: number) => void;
+  onOpenDetail: () => void;
   onMarkOutOfStock: () => void;
   onSubstitute: () => void;
 }

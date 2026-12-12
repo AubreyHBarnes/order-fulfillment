@@ -34,16 +34,19 @@ import {
   StyleSheet,
   FlatList,
   RefreshControl,
-  ActivityIndicator,
   Alert,
 } from 'react-native';
 import { Text, Icon, Card, Button } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
-import { useAppTheme } from '../../theme';
+import EmptyState from '../../components/common/EmptyState';
+import ErrorState from '../../components/common/ErrorState';
+import { CardListSkeleton } from '../../components/common/ScreenSkeletons';
+import { useAppTheme, fontFamilies, radius, spacing, tabularNums } from '../../theme';
 import { useAuth } from '../../context/AuthContext';
 import { getOutForDeliveryOrdersByShopperId } from '../../services/orderService';
 import { getUserProfilesByIds, getCustomerDisplayName } from '../../services/userService';
 import { subscribeToOrders } from '../../services/realtimeService';
+import TripProgress from '../../components/shopper/TripProgress';
 import { completeOrder } from '../../services/functionActionService';
 import type { Order, UserProfile } from '../../types';
 
@@ -234,6 +237,7 @@ const DropOffsScreen: React.FC = () => {
     return (
       <Card style={[styles.card, dynamicStyles.card]} elevation={1}>
         <Card.Content style={styles.cardContent}>
+          <TripProgress orderId={order.$id} kind="delivery" stage={isDelivering ? 3 : 2} />
           <Text variant="titleMedium" style={[styles.customerName, dynamicStyles.customerName]}>
             {customerName}
           </Text>
@@ -272,36 +276,17 @@ const DropOffsScreen: React.FC = () => {
   };
 
   const renderEmptyState = (): React.ReactElement => (
-    <View style={styles.emptyContainer}>
-      <Icon source="truck-delivery" size={64} color={theme.custom.textDisabled} />
-      <Text variant="titleMedium" style={[styles.emptyTitle, dynamicStyles.emptyText]}>
-        No drop offs pending
-      </Text>
-      <Text variant="bodyMedium" style={[styles.emptySubtitle, dynamicStyles.emptyText]}>
-        Orders ready for delivery will appear here
-      </Text>
-    </View>
-  );
-
-  const renderErrorState = (): React.ReactElement => (
-    <View style={styles.emptyContainer}>
-      <Icon source="alert-circle" size={64} color={theme.colors.error} />
-      <Text variant="titleMedium" style={[styles.emptyTitle, dynamicStyles.errorText]}>
-        Unable to load drop offs
-      </Text>
-      <Text variant="bodyMedium" style={[styles.emptySubtitle, dynamicStyles.emptyText]}>
-        {error}
-      </Text>
-    </View>
+    <EmptyState
+      icon="truck-delivery-outline"
+      title="No drop offs pending"
+      message="Orders ready for delivery will appear here."
+    />
   );
 
   if (loading && !refreshing) {
     return (
-      <View style={[styles.loadingContainer, dynamicStyles.container]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text variant="bodyMedium" style={{ color: theme.custom.textSecondary, marginTop: 16 }}>
-          Loading drop offs...
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <CardListSkeleton label="Loading drop offs" />
       </View>
     );
   }
@@ -309,7 +294,7 @@ const DropOffsScreen: React.FC = () => {
   if (error && dropOffs.length === 0) {
     return (
       <View style={[styles.container, dynamicStyles.container]}>
-        {renderErrorState()}
+        <ErrorState what="drop offs" onRetry={() => fetchDropOffs()} />
       </View>
     );
   }
@@ -348,22 +333,22 @@ const styles = StyleSheet.create({
   },
 
   listContent: {
-    padding: 16,
-    paddingBottom: 32,
+    padding: spacing.lg,
+    paddingBottom: spacing.xxxl,
     flexGrow: 1,
   },
 
   card: {
-    marginBottom: 12,
-    borderRadius: 12,
+    marginBottom: spacing.md,
+    borderRadius: radius.md,
   },
 
   cardContent: {
-    gap: 8,
+    gap: spacing.sm,
   },
 
   customerName: {
-    fontWeight: '600',
+    fontFamily: fontFamilies.bodySemiBold,
   },
 
   infoText: {
@@ -377,27 +362,28 @@ const styles = StyleSheet.create({
   },
 
   detailText: {
+    ...tabularNums,
     flex: 1,
   },
 
   deliveredButton: {
-    marginTop: 8,
+    marginTop: spacing.sm,
   },
 
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    padding: spacing.xxxl,
   },
 
   emptyTitle: {
-    marginTop: 16,
-    fontWeight: '500',
+    marginTop: spacing.lg,
+    fontFamily: fontFamilies.bodyMedium,
   },
 
   emptySubtitle: {
-    marginTop: 8,
+    marginTop: spacing.sm,
     textAlign: 'center',
   },
 });

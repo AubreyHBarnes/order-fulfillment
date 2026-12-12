@@ -19,11 +19,24 @@
  * and it mounts/unmounts per visit rather than once per session.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, FlatList, ActivityIndicator, Alert } from 'react-native';
-import { Text, Button } from 'react-native-paper';
+import React, { useState, useEffect, useCallback, useLayoutEffect } from 'react';
+import { View, StyleSheet, Alert } from 'react-native';
+import Animated, {
+  Easing,
+  LinearTransition,
+  ReduceMotion,
+  SlideOutRight,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
+import { Button, IconButton, Badge } from 'react-native-paper';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useAppTheme } from '../../theme';
+import EmptyState from '../../components/common/EmptyState';
+import ErrorState from '../../components/common/ErrorState';
+import { ItemListSkeleton } from '../../components/common/ScreenSkeletons';
+import { useAppTheme, radius, spacing, tabularNums, duration, easing, spring } from '../../theme';
 import { getOrderById } from '../../services/orderService';
 import { updatePickedItems, updateItemIssues } from '../../services/functionActionService';
 import { getProductById } from '../../services/productService';
@@ -38,9 +51,49 @@ import {
   type ItemIssue,
 } from '../../utils/orderItems';
 import ItemChecklistItem from '../../components/shopper/ItemChecklistItem';
+import ItemDetailSheet from '../../components/shopper/ItemDetailSheet';
+import HandledItemsSheet, { type HandledRow } from '../../components/shopper/HandledItemsSheet';
+import TripProgress from '../../components/shopper/TripProgress';
 import SubstitutionPickerModal from '../../components/shopper/SubstitutionPickerModal';
 import OrderNoLongerAssignedModal from '../../components/shopper/OrderNoLongerAssignedModal';
 import type { ShopperStackParamList, Product } from '../../types';
+
+/**
+ * Header badge: the handled-items count. It pops when the count goes up so
+ * the shopper sees where the item they just picked went.
+ */
+const HandledBadge: React.FC<{ count: number }> = ({ count }) => {
+  const theme = useAppTheme();
+  const scale = useSharedValue(1);
+  const previous = React.useRef(count);
+  useEffect(() => {
+    if (count > previous.current) {
+      scale.value = withSequence(
+        withSpring(1.35, { ...spring.pop, reduceMotion: ReduceMotion.System }),
+        withSpring(1, { ...spring.settle, reduceMotion: ReduceMotion.System })
+      );
+    }
+    previous.current = count;
+  }, [count, scale]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <Animated.View style={[styles.badge, popStyle]} pointerEvents="none">
+      <Badge
+        visible={count > 0}
+        style={{ backgroundColor: theme.colors.primary, color: theme.colors.onPrimary }}
+      >
+        {count}
+      </Badge>
+    </Animated.View>
+  );
+};
+
+// A handled item slides out; the rows below glide up into its place.
+const itemExit = SlideOutRight.duration(duration.base).reduceMotion(ReduceMotion.System);
+// Timed, not sprung: a spring overshot and made the rows bounce past their spot.
+const listLayout = LinearTransition.duration(duration.base)
+  .easing(Easing.bezier(...easing.standard))
+  .reduceMotion(ReduceMotion.System);
 
 type ShoppingScreenProps = NativeStackScreenProps<ShopperStackParamList, 'Shopping'>;
 
@@ -54,6 +107,7 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [isPickup, setIsPickup] = useState(false);
   const [orderedItems, setOrderedItems] = useState<{ productId: string; quantity: number }[]>([]);
   const [products, setProducts] = useState<Record<string, Product | null>>({});
   const [substituteProducts, setSubstituteProducts] = useState<Record<string, Product>>({});
@@ -61,6 +115,8 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
   const [issues, setIssues] = useState<ItemIssue[]>([]);
 
   const [substitutionTarget, setSubstitutionTarget] = useState<string | null>(null);
+  const [detailTarget, setDetailTarget] = useState<string | null>(null);
+  const [handledOpen, setHandledOpen] = useState(false);
 
   const dynamicStyles = {
     container: {
@@ -74,6 +130,7 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
       color: theme.colors.error,
     },
     detailText: {
+      ...tabularNums,
       color: theme.custom.textSecondary,
     },
   };
@@ -81,6 +138,8 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
   // ============================================================
   // LOAD ORDER + PRODUCTS
   // ============================================================
+
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const load = async (): Promise<void> => {
@@ -99,6 +158,7 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
       const picked = parsePickedItemsString(order.pickedItems);
       const parsedIssues = parseItemIssues(order.itemIssues ?? '');
 
+      setIsPickup(order.deliveryAddress.startsWith('PICKUP:'));
       setOrderedItems(items);
       setPickedItems(picked);
       setIssues(parsedIssues);
@@ -133,7 +193,7 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
     };
 
     load();
-  }, [orderId]);
+  }, [orderId, reloadKey]);
 
   // ============================================================
   // LIVE UPDATE WHILE A SUBSTITUTION IS PENDING CUSTOMER APPROVAL
@@ -269,6 +329,58 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
   const allResolved =
     orderedItems.length > 0 && orderedItems.every((item) => isItemResolved(item.productId, item.quantity));
 
+  // Handled = found in full, out of stock, or substitute approved. Pending /
+  // rejected substitutes and partial picks stay in the main list.
+  const issueOf = (productId: string): ItemIssue | undefined =>
+    issues.find((i) => i.productId === productId);
+  const isFound = (productId: string, qty: number): boolean =>
+    !issueOf(productId) && (pickedItems[productId] ?? 0) >= qty;
+  const isUnavailable = (productId: string): boolean => {
+    const issue = issueOf(productId);
+    return issue?.kind === 'oos' || (issue?.kind === 'sub' && issue.status === 'approved');
+  };
+
+  const mainItems = orderedItems.filter(
+    (i) => !isFound(i.productId, i.quantity) && !isUnavailable(i.productId)
+  );
+  const toRow = (productId: string, detail: string, undoable: boolean): HandledRow => ({
+    productId,
+    name: products[productId]?.name ?? 'Unknown Product',
+    detail,
+    undoable,
+  });
+  const foundRows = orderedItems
+    .filter((i) => isFound(i.productId, i.quantity))
+    .map((i) => toRow(i.productId, `${i.quantity} picked`, true));
+  const unavailableRows = orderedItems
+    .filter((i) => isUnavailable(i.productId))
+    .map((i) => {
+      const issue = issueOf(i.productId);
+      return issue?.kind === 'sub'
+        ? toRow(i.productId, `Substituted: ${substituteProducts[i.productId]?.name ?? 'approved'}`, false)
+        : toRow(i.productId, 'Out of stock', true);
+    });
+  const handledCount = foundRows.length + unavailableRows.length;
+
+  const handleUndo = (productId: string): void => {
+    if (issueOf(productId)) {
+      persistIssues(clearIssueFor(productId));
+    } else {
+      persistPicked({ ...pickedItems, [productId]: 0 });
+    }
+  };
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <View>
+          <IconButton icon="format-list-checks" onPress={() => setHandledOpen(true)} />
+          <HandledBadge count={handledCount} />
+        </View>
+      ),
+    });
+  }, [navigation, handledCount, theme]);
+
   const handleContinue = (): void => {
     navigation.navigate('OrderCompletion', { orderId });
   };
@@ -279,22 +391,16 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
 
   if (loading) {
     return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, dynamicStyles.detailText]}>Loading order...</Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <ItemListSkeleton />
       </View>
     );
   }
 
   if (error) {
     return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <Text variant="headlineSmall" style={dynamicStyles.errorText}>
-          Unable to load order
-        </Text>
-        <Text variant="bodyMedium" style={[styles.errorText, dynamicStyles.detailText]}>
-          {error}
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <ErrorState what="this order" onRetry={() => setReloadKey((k) => k + 1)} />
       </View>
     );
   }
@@ -303,27 +409,41 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
 
   return (
     <View style={[styles.container, dynamicStyles.container]}>
-      <FlatList
-        data={orderedItems}
+      <TripProgress orderId={orderId} kind={isPickup ? 'pickup' : 'delivery'} stage={0} />
+      <Animated.FlatList
+        data={mainItems}
+        itemLayoutAnimation={listLayout}
+        ListEmptyComponent={
+          <EmptyState
+            icon="check-circle-outline"
+            title="All items handled"
+            message="Review them from the list icon above, then continue."
+          />
+        }
         keyExtractor={(item) => item.productId}
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => {
           const issue = issues.find((i) => i.productId === item.productId) ?? null;
+          // a rejected substitute goes back to the original: that's what the shopper still needs
           const displayProduct =
-            issue?.kind === 'sub' ? substituteProducts[item.productId] ?? products[item.productId] : products[item.productId];
+            issue?.kind === 'sub' && issue.status !== 'rejected'
+              ? substituteProducts[item.productId] ?? products[item.productId]
+              : products[item.productId];
 
           return (
-            <ItemChecklistItem
-              product={displayProduct ?? null}
-              productId={item.productId}
-              orderedQty={item.quantity}
-              pickedQty={pickedItems[item.productId] ?? 0}
-              issue={issue}
-              onMarkFound={() => handleMarkFound(item.productId, item.quantity)}
-              onQuantityChange={(qty) => handleQuantityChange(item.productId, qty)}
-              onMarkOutOfStock={() => handleMarkOutOfStock(item.productId)}
-              onSubstitute={() => handleOpenSubstitute(item.productId)}
-            />
+            <Animated.View exiting={itemExit}>
+              <ItemChecklistItem
+                product={displayProduct ?? null}
+                productId={item.productId}
+                orderedQty={item.quantity}
+                pickedQty={pickedItems[item.productId] ?? 0}
+                issue={issue}
+                onMarkFound={() => handleMarkFound(item.productId, item.quantity)}
+                onOpenDetail={() => setDetailTarget(item.productId)}
+                onMarkOutOfStock={() => handleMarkOutOfStock(item.productId)}
+                onSubstitute={() => handleOpenSubstitute(item.productId)}
+              />
+            </Animated.View>
           );
         }}
       />
@@ -333,6 +453,38 @@ const ShoppingScreen: React.FC<ShoppingScreenProps> = ({ route, navigation }) =>
           {allResolved ? 'Continue to Completion' : 'Resolve all items to continue'}
         </Button>
       </View>
+
+      {(() => {
+        const item = orderedItems.find((i) => i.productId === detailTarget);
+        return (
+          <ItemDetailSheet
+            visible={detailTarget !== null && !!item}
+            product={detailTarget ? products[detailTarget] ?? null : null}
+            orderedQty={item?.quantity ?? 0}
+            pickedQty={detailTarget ? pickedItems[detailTarget] ?? 0 : 0}
+            onQuantityChange={(qty) => detailTarget && handleQuantityChange(detailTarget, qty)}
+            onMarkOutOfStock={() => {
+              if (detailTarget) handleMarkOutOfStock(detailTarget);
+              setDetailTarget(null);
+            }}
+            onSubstitute={() => {
+              // close first: two RN Modals open at once misbehave on Android
+              const id = detailTarget;
+              setDetailTarget(null);
+              if (id) handleOpenSubstitute(id);
+            }}
+            onClose={() => setDetailTarget(null)}
+          />
+        );
+      })()}
+
+      <HandledItemsSheet
+        visible={handledOpen}
+        found={foundRows}
+        unavailable={unavailableRows}
+        onUndo={handleUndo}
+        onClose={() => setHandledOpen(false)}
+      />
 
       <SubstitutionPickerModal
         visible={substitutionTarget !== null}
@@ -354,25 +506,30 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: spacing.xl,
   },
   loadingText: {
-    marginTop: 16,
+    marginTop: spacing.lg,
   },
   errorText: {
-    marginTop: 8,
+    marginTop: spacing.sm,
     textAlign: 'center',
   },
   listContent: {
-    paddingVertical: 12,
-    paddingBottom: 24,
+    paddingVertical: spacing.md,
+    paddingBottom: spacing.xxl,
   },
   footer: {
-    padding: 16,
+    padding: spacing.lg,
     borderTopWidth: 1,
   },
+  badge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+  },
   continueButton: {
-    borderRadius: 8,
+    borderRadius: radius.sm,
   },
 });
 

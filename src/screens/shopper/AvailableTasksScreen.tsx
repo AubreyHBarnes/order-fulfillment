@@ -45,12 +45,14 @@ import {
   FlatList,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
 } from 'react-native';
 import { Text, Icon, Card } from 'react-native-paper';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
-import { useAppTheme } from '../../theme';
+import EmptyState from '../../components/common/EmptyState';
+import ErrorState from '../../components/common/ErrorState';
+import { CardListSkeleton } from '../../components/common/ScreenSkeletons';
+import { useAppTheme, fontFamilies, radius, spacing } from '../../theme';
 import { getAvailableTasks } from '../../services/orderService';
 import { getUserProfilesByIds, getCustomerDisplayName } from '../../services/userService';
 import { subscribeToOrders } from '../../services/realtimeService';
@@ -390,31 +392,16 @@ const AvailableTasksScreen: React.FC<AvailableTasksScreenProps> = ({
    * Render empty state
    */
   const renderEmptyState = (): React.ReactElement => (
-    <View style={styles.emptyContainer}>
-      <Icon source="clipboard-check" size={64} color={theme.custom.textDisabled} />
-      <Text variant="titleMedium" style={[styles.emptyTitle, dynamicStyles.emptyText]}>
-        No tasks available
-      </Text>
-      <Text variant="bodyMedium" style={[styles.emptySubtitle, dynamicStyles.emptyText]}>
-        All orders have been claimed. Check back later!
-      </Text>
-    </View>
+    <EmptyState
+      icon="clipboard-check-outline"
+      title="No tasks available"
+      message="All orders have been claimed. Check back soon."
+    />
   );
 
   /**
    * Render error state
    */
-  const renderErrorState = (): React.ReactElement => (
-    <View style={styles.emptyContainer}>
-      <Icon source="alert-circle" size={64} color={theme.colors.error} />
-      <Text variant="titleMedium" style={[styles.emptyTitle, dynamicStyles.errorText]}>
-        Unable to load tasks
-      </Text>
-      <Text variant="bodyMedium" style={[styles.emptySubtitle, dynamicStyles.emptyText]}>
-        {error}
-      </Text>
-    </View>
-  );
 
   // ============================================================
   // RENDER
@@ -423,11 +410,8 @@ const AvailableTasksScreen: React.FC<AvailableTasksScreenProps> = ({
   // Loading state
   if (loading && !refreshing) {
     return (
-      <View style={[styles.loadingContainer, dynamicStyles.container]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text variant="bodyMedium" style={{ color: theme.custom.textSecondary, marginTop: 16 }}>
-          Loading available tasks...
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <CardListSkeleton label="Loading available tasks" />
       </View>
     );
   }
@@ -436,7 +420,7 @@ const AvailableTasksScreen: React.FC<AvailableTasksScreenProps> = ({
   if (error && tasks.length === 0) {
     return (
       <View style={[styles.container, dynamicStyles.container]}>
-        {renderErrorState()}
+        <ErrorState what="tasks" onRetry={() => fetchTasks()} />
       </View>
     );
   }
@@ -479,61 +463,61 @@ const styles = StyleSheet.create({
   },
 
   listContent: {
-    padding: 16,
-    paddingBottom: 32,
+    padding: spacing.lg,
+    paddingBottom: spacing.xxxl,
     flexGrow: 1,
   },
 
   card: {
-    marginBottom: 12,
-    borderRadius: 12,
+    marginBottom: spacing.md,
+    borderRadius: radius.md,
   },
 
   cardContent: {
-    gap: 4,
+    gap: spacing.xs,
   },
 
   customerName: {
-    fontWeight: '600',
+    fontFamily: fontFamilies.bodySemiBold,
   },
 
   orderInfo: {
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
 
   fulfillmentRow: {
     flexDirection: 'row',
-    marginTop: 8,
-    gap: 8,
+    marginTop: spacing.sm,
+    gap: spacing.sm,
   },
 
   fulfillmentBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    gap: 4,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.md,
+    gap: spacing.xs,
   },
 
   fulfillmentText: {
-    fontWeight: '500',
+    fontFamily: fontFamilies.bodyMedium,
   },
 
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    padding: spacing.xxxl,
   },
 
   emptyTitle: {
-    marginTop: 16,
-    fontWeight: '500',
+    marginTop: spacing.lg,
+    fontFamily: fontFamilies.bodyMedium,
   },
 
   emptySubtitle: {
-    marginTop: 8,
+    marginTop: spacing.sm,
     textAlign: 'center',
   },
 });

@@ -9,7 +9,7 @@
 import React from 'react';
 import { View, StyleSheet, Modal, Pressable, type StyleProp, type TextStyle } from 'react-native';
 import { Text, Icon } from 'react-native-paper';
-import { useAppTheme } from '../../theme';
+import { useAppTheme, fontFamilies, radius, spacing, tabularNums } from '../../theme';
 
 interface ModalCardProps {
   visible: boolean;
@@ -30,9 +30,16 @@ const ModalCard: React.FC<ModalCardProps> = ({
 }) => {
   const theme = useAppTheme();
   return (
-    <Modal visible={visible} transparent={true} animationType="fade" onRequestClose={onRequestClose}>
-      <Pressable style={styles.overlay}>
-        <Pressable onPress={() => {}} style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onRequestClose}
+    >
+      <Pressable style={[styles.overlay, { backgroundColor: theme.custom.scrim }]}>
+        <Pressable onPress={() => {}} style={[styles.card, { backgroundColor: theme.colors.elevation.level3 }]}>
           <View style={styles.iconRow}>
             <Icon source={icon} size={40} color={iconColor} />
           </View>
@@ -79,25 +86,24 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    padding: spacing.xxxl,
   },
   card: {
     width: '100%',
     maxWidth: 340,
-    borderRadius: 16,
-    padding: 24,
+    borderRadius: radius.lg,
+    padding: spacing.xxl,
     elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,
   },
-  iconRow: { alignItems: 'center', marginBottom: 12 },
-  title: { fontWeight: '700', textAlign: 'center', marginBottom: 16 },
-  details: { alignItems: 'center', marginBottom: 24, gap: 4 },
-  detailText: { textAlign: 'center' },
-  orderId: { fontWeight: '700' },
+  iconRow: { alignItems: 'center', marginBottom: spacing.md },
+  title: { fontFamily: fontFamilies.heading, textAlign: 'center', marginBottom: spacing.lg },
+  details: { alignItems: 'center', marginBottom: spacing.xxl, gap: spacing.xs },
+  detailText: { ...tabularNums, textAlign: 'center' },
+  orderId: { ...tabularNums, fontFamily: fontFamilies.bodyBold },
 });
 
 export default ModalCard;

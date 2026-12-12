@@ -12,6 +12,7 @@ import { Button, Card, Text } from 'react-native-paper';
 import { beginTrip, TripHandle } from '../../services/tripReporter';
 import { notifyOnMyWay } from '../../services/functionActionService';
 import { geolocationSource, requestLocationPermission } from '../../services/geolocationSource';
+import { spacing, useAppTheme } from '../../theme';
 
 interface Props {
   orderId: string;
@@ -22,6 +23,7 @@ interface Props {
 type State = 'idle' | 'starting' | 'sharing' | 'error' | 'notified';
 
 const OnMyWayCard: React.FC<Props> = ({ orderId, onArrived }) => {
+  const theme = useAppTheme();
   const [state, setState] = useState<State>('idle');
   const [message, setMessage] = useState('');
   const trip = useRef<TripHandle | null>(null);
@@ -73,7 +75,7 @@ const OnMyWayCard: React.FC<Props> = ({ orderId, onArrived }) => {
             ? 'Sharing your location. Staff are notified automatically when you reach the pickup area. Keep the app open.'
             : 'Share your location and we will let staff know when you reach the pickup area.'}
         </Text>
-        {state === 'error' && <Text style={styles.error}>{message}</Text>}
+        {state === 'error' && <Text style={[styles.error, { color: theme.colors.error }]}>{message}</Text>}
         {state === 'notified' && (
           <Text variant="bodyMedium" style={styles.body}>
             The store knows you're on the way. Tap "I have arrived" when you get there.
@@ -97,10 +99,10 @@ const OnMyWayCard: React.FC<Props> = ({ orderId, onArrived }) => {
 };
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: 16, marginBottom: 16 },
-  body: { marginVertical: 8 },
-  fallback: { marginBottom: 8 },
-  error: { color: '#B00020', marginBottom: 8 },
+  card: { marginHorizontal: spacing.lg, marginBottom: spacing.lg },
+  body: { marginVertical: spacing.sm },
+  fallback: { marginBottom: spacing.sm },
+  error: { marginBottom: spacing.sm },
 });
 
 export default OnMyWayCard;

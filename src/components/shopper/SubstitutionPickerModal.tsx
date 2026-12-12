@@ -28,9 +28,10 @@
 const SEARCH_DEBOUNCE_MS = 300;
 
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, Modal, Pressable, FlatList } from 'react-native';
+import { View, StyleSheet, Modal, Pressable, FlatList, Keyboard } from 'react-native';
 import { Text, Searchbar, ActivityIndicator, IconButton } from 'react-native-paper';
-import { useAppTheme } from '../../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppTheme, fontFamilies, spacing, tabularNums } from '../../theme';
 import { searchProducts, formatPrice } from '../../services/productService';
 import type { SubstitutionPickerModalProps, Product } from '../../types';
 
@@ -41,6 +42,22 @@ const SubstitutionPickerModal: React.FC<SubstitutionPickerModalProps> = ({
   onCancel,
 }) => {
   const theme = useAppTheme();
+  const insets = useSafeAreaInsets();
+
+  // Translucent system bars stop the modal window resizing for the keyboard.
+  // KeyboardAvoidingView left padding behind after hide, so track it here.
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) =>
+      setKeyboardHeight(e.endCoordinates.height),
+    );
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
@@ -72,10 +89,10 @@ const SubstitutionPickerModal: React.FC<SubstitutionPickerModalProps> = ({
 
   const dynamicStyles = {
     modalOverlay: {
-      backgroundColor: 'rgba(0, 0, 0, 0.5)',
+      backgroundColor: theme.custom.scrim,
     },
     card: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.elevation.level3,
     },
     title: {
       color: theme.colors.onSurface,
@@ -87,6 +104,7 @@ const SubstitutionPickerModal: React.FC<SubstitutionPickerModalProps> = ({
       color: theme.colors.onSurface,
     },
     resultPrice: {
+      ...tabularNums,
       color: theme.colors.primary,
     },
     emptyText: {
@@ -148,9 +166,22 @@ const SubstitutionPickerModal: React.FC<SubstitutionPickerModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={handleClose}>
-      <Pressable style={[styles.modalOverlay, dynamicStyles.modalOverlay]} onPress={handleClose}>
-        <Pressable onPress={() => {}} style={[styles.card, dynamicStyles.card]}>
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="slide"
+      onRequestClose={handleClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
+      <Pressable
+        style={[styles.modalOverlay, dynamicStyles.modalOverlay, { paddingBottom: keyboardHeight }]}
+        onPress={handleClose}
+      >
+        <Pressable
+          onPress={() => {}}
+          style={[styles.card, dynamicStyles.card, { paddingBottom: spacing.xl + insets.bottom }]}
+        >
           <View style={styles.header}>
             <View style={styles.headerText}>
               <Text variant="titleLarge" style={[styles.title, dynamicStyles.title]}>
@@ -177,6 +208,7 @@ const SubstitutionPickerModal: React.FC<SubstitutionPickerModalProps> = ({
           )}
 
           <FlatList
+            keyboardShouldPersistTaps="handled"
             data={results}
             keyExtractor={(item) => item.$id}
             style={styles.list}
@@ -229,7 +261,7 @@ const styles = StyleSheet.create({
     maxHeight: '75%',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    padding: 20,
+    padding: spacing.xl,
     elevation: 8,
   },
   header: {
@@ -241,31 +273,31 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontWeight: '700',
+    fontFamily: fontFamilies.heading,
   },
   subtitle: {
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   searchBar: {
-    marginTop: 8,
-    marginBottom: 8,
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
   },
   loading: {
-    marginVertical: 8,
+    marginVertical: spacing.sm,
   },
   list: {
-    marginTop: 4,
+    marginTop: spacing.xs,
   },
   resultRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 4,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xs,
   },
   emptyText: {
     textAlign: 'center',
-    marginTop: 24,
+    marginTop: spacing.xxl,
   },
 });
 

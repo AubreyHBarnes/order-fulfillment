@@ -51,7 +51,10 @@ import {
   isUpdateEvent,
   type RealtimeEvent,
 } from '../services/realtimeService';
+import { getProductById } from '../services/productService';
+import { newItemNotice, type ItemNotice } from '../utils/itemIssueNotice';
 import OrderReadyToast from '../components/customer/OrderReadyToast';
+import ItemIssueBanner from '../components/customer/ItemIssueBanner';
 import type { MainStackParamList, Order, OrderStatus } from '../types';
 
 /**
@@ -60,6 +63,8 @@ import type { MainStackParamList, Order, OrderStatus } from '../types';
  * (see getOrdersByCustomerId's new `statuses` param).
  */
 const ACTIVE_STATUSES: OrderStatus[] = ['pending', 'assigned', 'shopping', 'ready_for_pickup'];
+
+const BANNER_DURATION_MS = 10000;
 
 const getShortOrderId = (orderId: string): string => orderId.slice(-8).toUpperCase();
 
@@ -75,6 +80,24 @@ export const CustomerOrderProvider: React.FC<CustomerOrderProviderProps> = ({
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
 
   const [readyOrderId, setReadyOrderId] = useState<string | null>(null);
+  // Shopper proposed a substitute / marked an item out of stock (D14).
+  const [issueBanner, setIssueBanner] = useState<{
+    orderId: string;
+    kind: 'sub' | 'oos';
+    message: string;
+  } | null>(null);
+  const lastKnownIssuesRef = useRef<Record<string, string>>({});
+
+  /** Build the banner text (naming the item when it can be looked up) and show it. */
+  const showItemNotice = async (orderId: string, notice: ItemNotice): Promise<void> => {
+    const product = await getProductById(notice.productId);
+    const name = (product.success && product.data?.name) || 'An item';
+    const message =
+      notice.kind === 'sub'
+        ? `${name}: substitute suggested`
+        : `${name} is out of stock.`;
+    setIssueBanner({ orderId, kind: notice.kind, message });
+  };
 
   /**
    * WHY REFS INSTEAD OF STATE FOR THE POLL LOOP'S OWN BOOKKEEPING?
@@ -87,6 +110,7 @@ export const CustomerOrderProvider: React.FC<CustomerOrderProviderProps> = ({
 
   useEffect(() => {
     lastKnownStatusesRef.current = {};
+    lastKnownIssuesRef.current = {};
     hasBaselineRef.current = false;
 
     if (!customerId) return;
@@ -103,10 +127,18 @@ export const CustomerOrderProvider: React.FC<CustomerOrderProviderProps> = ({
 
       const previous = lastKnownStatusesRef.current;
       const next: Record<string, OrderStatus> = {};
+      const nextIssues: Record<string, string> = {};
       let newlyReadyOrderId: string | null = null;
 
       for (const order of result.data) {
         next[order.$id] = order.status;
+        nextIssues[order.$id] = order.itemIssues ?? '';
+
+        const previousIssues = lastKnownIssuesRef.current[order.$id];
+        if (hasBaselineRef.current && previousIssues !== undefined) {
+          const notice = newItemNotice(previousIssues, order.itemIssues ?? '');
+          if (notice) showItemNotice(order.$id, notice);
+        }
 
         // Only a genuine transition counts - an order already sitting
         // at ready_for_pickup (previous status also ready_for_pickup,
@@ -122,6 +154,7 @@ export const CustomerOrderProvider: React.FC<CustomerOrderProviderProps> = ({
       }
 
       lastKnownStatusesRef.current = next;
+      lastKnownIssuesRef.current = nextIssues;
 
       if (!hasBaselineRef.current) {
         // First fetch after mount just establishes the baseline - a
@@ -154,6 +187,14 @@ export const CustomerOrderProvider: React.FC<CustomerOrderProviderProps> = ({
         return;
       }
 
+      const previousIssues = lastKnownIssuesRef.current[order.$id];
+      const issues = order.itemIssues ?? '';
+      lastKnownIssuesRef.current = { ...lastKnownIssuesRef.current, [order.$id]: issues };
+      if (hasBaselineRef.current && previousIssues !== undefined) {
+        const notice = newItemNotice(previousIssues, issues);
+        if (notice) showItemNotice(order.$id, notice);
+      }
+
       const previousStatus = lastKnownStatusesRef.current[order.$id];
       lastKnownStatusesRef.current = {
         ...lastKnownStatusesRef.current,
@@ -182,6 +223,18 @@ export const CustomerOrderProvider: React.FC<CustomerOrderProviderProps> = ({
     };
   }, [customerId]);
 
+  // The banner clears itself so a stale notice doesn't sit over later screens.
+  useEffect(() => {
+    if (!issueBanner) return;
+    const timer = setTimeout(() => setIssueBanner(null), BANNER_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [issueBanner]);
+
+  const handleViewIssue = (): void => {
+    if (issueBanner) navigation.navigate('OrderDetail', { orderId: issueBanner.orderId });
+    setIssueBanner(null);
+  };
+
   const dismiss = (): void => {
     setReadyOrderId(null);
   };
@@ -196,6 +249,11 @@ export const CustomerOrderProvider: React.FC<CustomerOrderProviderProps> = ({
   return (
     <>
       {children}
+      <ItemIssueBanner
+        notice={issueBanner}
+        onView={handleViewIssue}
+        onDismiss={() => setIssueBanner(null)}
+      />
       <OrderReadyToast
         visible={!!readyOrderId}
         shortOrderId={readyOrderId ? getShortOrderId(readyOrderId) : null}

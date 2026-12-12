@@ -29,10 +29,12 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, ScrollView, StyleSheet, Alert } from 'react-native';
-import { Text, Card, Button, ActivityIndicator, Divider } from 'react-native-paper';
+import { Text, Card, Button, Divider } from 'react-native-paper';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '../../context/AuthContext';
-import { useAppTheme } from '../../theme';
+import ErrorState from '../../components/common/ErrorState';
+import { OrderDetailSkeleton } from '../../components/common/ScreenSkeletons';
+import { useAppTheme, fontFamilies, spacing, tabularNums } from '../../theme';
 import { getOrderById } from '../../services/orderService';
 import { cancelOrder, respondToSubstitution } from '../../services/functionActionService';
 import { getProductById, formatPrice } from '../../services/productService';
@@ -88,7 +90,6 @@ const formatDeliveryAddress = (address: string): string => {
 
 const OrderDetailScreen: React.FC<OrderDetailScreenProps> = ({
   route,
-  navigation,
 }) => {
   const { orderId } = route.params;
   const theme = useAppTheme();
@@ -128,6 +129,7 @@ const OrderDetailScreen: React.FC<OrderDetailScreenProps> = ({
       color: theme.custom.textSecondary,
     },
     detailText: {
+      ...tabularNums,
       color: theme.custom.textSecondary,
     },
     errorText: {
@@ -322,34 +324,23 @@ const OrderDetailScreen: React.FC<OrderDetailScreenProps> = ({
 
   if (loading) {
     return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, dynamicStyles.detailText]}>
-          Loading order...
-        </Text>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <OrderDetailSkeleton />
       </View>
     );
   }
 
   if (error || !order) {
     return (
-      <View style={[styles.centerContainer, dynamicStyles.container]}>
-        <Text variant="headlineSmall" style={dynamicStyles.errorText}>
-          Order Not Found
-        </Text>
-        <Text
-          variant="bodyMedium"
-          style={[styles.errorText, dynamicStyles.detailText]}
-        >
-          {error ?? 'Unable to load order details.'}
-        </Text>
-        <Button
-          mode="contained"
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-        >
-          Go Back
-        </Button>
+      <View style={[styles.container, dynamicStyles.container]}>
+        <ErrorState
+          what="this order"
+          onRetry={async () => {
+            setLoading(true);
+            await loadOrder();
+            setLoading(false);
+          }}
+        />
       </View>
     );
   }
@@ -551,63 +542,65 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: spacing.xl,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
+    padding: spacing.lg,
   },
   orderId: {
-    fontWeight: '600',
+    fontFamily: fontFamilies.bodySemiBold,
   },
   card: {
-    marginHorizontal: 16,
-    marginBottom: 12,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
   },
   sectionTitle: {
-    fontWeight: '600',
-    marginBottom: 12,
+    fontFamily: fontFamilies.headingSemiBold,
+    marginBottom: spacing.md,
     letterSpacing: 0.5,
   },
   addressText: {
     lineHeight: 22,
   },
   notesText: {
-    marginTop: 8,
+    marginTop: spacing.sm,
     fontStyle: 'italic',
   },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: spacing.sm,
   },
   divider: {
-    marginVertical: 8,
+    marginVertical: spacing.sm,
   },
   totalLabel: {
-    fontWeight: '600',
+    ...tabularNums,
+    fontFamily: fontFamilies.bodySemiBold,
   },
   totalAmount: {
-    fontWeight: '700',
+    ...tabularNums,
+    fontFamily: fontFamilies.bodyBold,
   },
   cancelContainer: {
-    padding: 16,
+    padding: spacing.lg,
   },
   cancelButton: {
     borderWidth: 1,
   },
   loadingText: {
-    marginTop: 16,
+    marginTop: spacing.lg,
   },
   errorText: {
-    marginTop: 8,
+    marginTop: spacing.sm,
     textAlign: 'center',
   },
   backButton: {
-    marginTop: 16,
+    marginTop: spacing.lg,
   },
   bottomPadding: {
     height: 32,

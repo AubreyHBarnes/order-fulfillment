@@ -24,7 +24,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Button } from 'react-native-paper';
-import { useAppTheme } from '../../theme';
+import { useAppTheme, spacing } from '../../theme';
 import ModalCard, { Details, OrderId, DetailText } from './ModalCard';
 import type { OrderClaimedModalProps } from '../../types';
 
@@ -65,7 +65,7 @@ const OrderClaimedModal: React.FC<OrderClaimedModalProps> = ({
 
 const styles = StyleSheet.create({
   releasedText: {
-    marginTop: 8,
+    marginTop: spacing.sm,
   },
 });
 

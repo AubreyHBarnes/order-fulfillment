@@ -14,10 +14,18 @@
  */
 
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Card, Text, IconButton, Button, Chip } from 'react-native-paper';
-import { useAppTheme } from '../../theme';
+import { View, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
+import { Card, Text, Button, Chip } from 'react-native-paper';
+import {
+  useAppTheme,
+  fontFamilies,
+  minTouchTarget,
+  radius,
+  spacing,
+  tabularNums,
+} from '../../theme';
 import { formatPrice } from '../../services/productService';
+import ProductImage from '../common/ProductImage';
 import type { ItemChecklistItemProps } from '../../types';
 
 const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
@@ -26,40 +34,54 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
   pickedQty,
   issue,
   onMarkFound,
-  onQuantityChange,
+  onOpenDetail,
   onMarkOutOfStock,
   onSubstitute,
 }) => {
   const theme = useAppTheme();
   const productName = product?.name ?? 'Unknown Product';
 
+  // Image column is 40% of the card's inner width (screen minus the card's
+  // outer margins and Card.Content's 16px padding on each side).
+  const { width: screenWidth } = useWindowDimensions();
+  const imageSize = Math.floor((screenWidth - spacing.lg * 2 - 32) * 0.4);
+
   const dynamicStyles = {
     card: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.elevation.level1,
     },
     name: {
       color: theme.colors.onSurface,
     },
+    qtyPillMulti: {
+      backgroundColor: theme.colors.primary,
+    },
+    qtyTextMulti: {
+      color: theme.colors.onPrimary,
+    },
     detail: {
+      ...tabularNums,
       color: theme.custom.textSecondary,
     },
+    // status meanings are fixed: picked green, short/substituted amber,
+    // unavailable gray (out of stock is not an alarm; red is for actions)
     foundChip: {
-      backgroundColor: theme.custom.successLight,
+      backgroundColor: theme.custom.status.picked.container,
     },
     foundChipText: {
-      color: theme.custom.success,
+      color: theme.custom.status.picked.onContainer,
     },
     oosChip: {
-      backgroundColor: theme.colors.errorContainer,
+      backgroundColor: theme.custom.status.unavailable.container,
     },
     oosChipText: {
-      color: theme.colors.error,
+      color: theme.custom.status.unavailable.onContainer,
     },
     pendingChip: {
-      backgroundColor: theme.custom.warningLight,
+      backgroundColor: theme.custom.status.substituted.container,
     },
     pendingChipText: {
-      color: theme.custom.warning,
+      color: theme.custom.status.substituted.onContainer,
     },
   };
 
@@ -71,7 +93,10 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
   const renderStatusChip = (): React.ReactElement | null => {
     if (issue?.kind === 'oos') {
       return (
-        <Chip style={[styles.chip, dynamicStyles.oosChip]} textStyle={dynamicStyles.oosChipText}>
+        <Chip
+          style={[styles.chip, dynamicStyles.oosChip]}
+          textStyle={dynamicStyles.oosChipText}
+        >
           Out of Stock
         </Chip>
       );
@@ -83,7 +108,7 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
             style={[styles.chip, dynamicStyles.pendingChip]}
             textStyle={dynamicStyles.pendingChipText}
           >
-            Awaiting customer approval
+            Awaiting approval
           </Chip>
         );
       }
@@ -98,14 +123,20 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
         );
       }
       return (
-        <Chip style={[styles.chip, dynamicStyles.oosChip]} textStyle={dynamicStyles.oosChipText}>
+        <Chip
+          style={[styles.chip, dynamicStyles.oosChip]}
+          textStyle={dynamicStyles.oosChipText}
+        >
           Substitute rejected
         </Chip>
       );
     }
     if (pickedQty >= orderedQty && orderedQty > 0) {
       return (
-        <Chip style={[styles.chip, dynamicStyles.foundChip]} textStyle={dynamicStyles.foundChipText}>
+        <Chip
+          style={[styles.chip, dynamicStyles.foundChip]}
+          textStyle={dynamicStyles.foundChipText}
+        >
           Found
         </Chip>
       );
@@ -123,93 +154,162 @@ const ItemChecklistItem: React.FC<ItemChecklistItemProps> = ({
     return null;
   };
 
-  // Once a substitution is proposed (any status), the found/oos/substitute
-  // controls step aside for the resolution chip above - re-proposing or
-  // marking found while a substitute is pending/resolved would leave two
-  // conflicting signals on the same item.
-  const controlsDisabled = issue?.kind === 'sub' && issue.status !== 'rejected';
+  const inlineUnit = !!product && product.unit !== 'each' && !/^\d/.test(product.unit);
 
   return (
     <Card style={[styles.card, dynamicStyles.card]} elevation={1}>
-      <Card.Content>
+      <Pressable onPress={issue ? undefined : onOpenDetail}>
+      {/* Paper only pads a direct child of Card, and the Pressable is in the way */}
+      <Card.Content style={styles.content}>
         <View style={styles.headerRow}>
+          <View style={{ width: imageSize }}>
+            {product && <ProductImage product={product} size={imageSize} />}
+            {/* "×2 gallon" on one line. A unit that starts with a digit ("1lb bag") would
+                run into the count ("×1 1lb bag" reads as 11lb), so it drops to its own line.
+                Above 1 the count gets a high-contrast brand-green pill (amber is for short/substituted) */}
+            <View style={styles.qtyRow}>
+              <View style={[styles.qtyPill, orderedQty > 1 && dynamicStyles.qtyPillMulti]}>
+                <Text
+                  variant="headlineSmall"
+                  style={[styles.qty, orderedQty > 1 ? dynamicStyles.qtyTextMulti : dynamicStyles.name]}
+                >
+                  ×{orderedQty}
+                </Text>
+              </View>
+              {inlineUnit && product && (
+                <Text variant="titleMedium" style={[styles.unitInline, dynamicStyles.detail]}>
+                  {product.unit}
+                </Text>
+              )}
+            </View>
+            {product && product.unit !== 'each' && !inlineUnit && (
+              <Text variant="bodySmall" style={[styles.unit, dynamicStyles.detail]}>
+                {product.unit}
+              </Text>
+            )}
+          </View>
           <View style={styles.infoBlock}>
-            <Text variant="titleMedium" style={[styles.name, dynamicStyles.name]} numberOfLines={2}>
+            <Text
+              variant="titleMedium"
+              style={[styles.name, dynamicStyles.name]}
+              numberOfLines={3}
+            >
               {productName}
             </Text>
-            <Text variant="bodySmall" style={dynamicStyles.detail}>
-              Qty {orderedQty} {product ? `• ${formatPrice(product.price)} each` : ''}
-            </Text>
-          </View>
-          {renderStatusChip()}
-        </View>
-
-        {!controlsDisabled && (
-          <View style={styles.controlsRow}>
-            <View style={styles.stepper}>
-              <IconButton
-                icon="minus"
-                mode="outlined"
-                size={18}
-                onPress={() => onQuantityChange(Math.max(0, pickedQty - 1))}
-                disabled={pickedQty <= 0}
-              />
-              <Text variant="bodyLarge" style={styles.stepperText}>
-                {pickedQty}
+            {product && (
+              <Text variant="bodySmall" style={dynamicStyles.detail}>
+                {formatPrice(product.price)}{' '}
+                {product.unit === 'each' ? 'each' : `/ ${product.unit}`}
               </Text>
-              <IconButton
-                icon="plus"
-                mode="outlined"
-                size={18}
-                onPress={() => onQuantityChange(Math.min(orderedQty, pickedQty + 1))}
-                disabled={pickedQty >= orderedQty}
-              />
-            </View>
-
-            <Button mode="contained-tonal" compact onPress={onMarkFound} style={styles.actionButton}>
-              Found
-            </Button>
-            <Button mode="outlined" compact onPress={onMarkOutOfStock} style={styles.actionButton}>
-              Out of Stock
-            </Button>
-            <Button mode="outlined" compact onPress={onSubstitute} style={styles.actionButton}>
-              Substitute
-            </Button>
+            )}
+            {/* last 4 of the barcode: how shoppers tell similar items apart (organic vs conventional) */}
+            {product?.barcode ? (
+              <Text variant="titleSmall" style={[styles.code, dynamicStyles.name]}>
+                SKU: …{product.barcode.slice(-4)}
+              </Text>
+            ) : null}
+            {renderStatusChip()}
+            {!issue && (
+              <>
+                <Button
+                  mode="contained-tonal"
+                  contentStyle={styles.touchTarget}
+                  onPress={onMarkFound}
+                  style={styles.foundButton}
+                >
+                  Found
+                </Button>
+                <Button
+                  mode="text"
+                  compact
+                  contentStyle={styles.touchTarget}
+                  onPress={onOpenDetail}
+                >
+                  Problem?
+                </Button>
+              </>
+            )}
           </View>
-        )}
+        </View>
 
         {issue?.kind === 'sub' && issue.status === 'rejected' && (
           <View style={styles.controlsRow}>
-            <Button mode="contained-tonal" compact onPress={onSubstitute} style={styles.actionButton}>
+            <Button
+              mode="contained-tonal"
+              contentStyle={styles.touchTarget}
+              onPress={onSubstitute}
+              style={styles.actionButton}
+            >
               Propose Another
             </Button>
-            <Button mode="outlined" compact onPress={onMarkOutOfStock} style={styles.actionButton}>
+            <Button
+              mode="outlined"
+              contentStyle={styles.touchTarget}
+              onPress={onMarkOutOfStock}
+              style={styles.actionButton}
+            >
               Mark Out of Stock
             </Button>
           </View>
         )}
       </Card.Content>
+      </Pressable>
     </Card>
   );
 };
 
 const styles = StyleSheet.create({
+  touchTarget: {
+    minHeight: minTouchTarget,
+  },
   card: {
-    marginHorizontal: 16,
+    marginHorizontal: spacing.lg,
     marginBottom: 10,
-    borderRadius: 12,
+    borderRadius: radius.md,
+  },
+  content: {
+    paddingVertical: spacing.md,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    gap: 8,
+    gap: spacing.md,
   },
   infoBlock: {
     flex: 1,
+    gap: spacing.xs,
+  },
+  qtyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    columnGap: spacing.xs,
+  },
+  unitInline: {
+    flexShrink: 1,
+  },
+  qtyPill: {
+    marginTop: spacing.xs,
+    marginBottom: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.sm,
+  },
+  qty: {
+    ...tabularNums,
+    fontFamily: fontFamilies.bodySemiBold,
+    textAlign: 'center',
+  },
+  unit: {
+    textAlign: 'center',
+  },
+  code: {
+    ...tabularNums,
+    letterSpacing: 1,
   },
   name: {
-    fontWeight: '600',
+    fontFamily: fontFamilies.bodySemiBold,
   },
   chip: {
     alignSelf: 'flex-start',
@@ -218,16 +318,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: spacing.sm,
     marginTop: 10,
   },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  stepperText: {
-    minWidth: 24,
-    textAlign: 'center',
+  foundButton: {
+    alignSelf: 'stretch',
+    marginTop: spacing.xs,
   },
   actionButton: {
     marginLeft: 0,

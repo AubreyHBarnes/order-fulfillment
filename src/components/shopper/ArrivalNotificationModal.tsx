@@ -21,7 +21,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Button } from 'react-native-paper';
-import { useAppTheme } from '../../theme';
+import { useAppTheme, spacing } from '../../theme';
 import ModalCard, { Details, OrderId, DetailText } from './ModalCard';
 import type { ArrivalNotificationModalProps } from '../../types';
 
@@ -126,12 +126,12 @@ const ArrivalNotificationModal: React.FC<ArrivalNotificationModalProps> = ({
 
 const styles = StyleSheet.create({
   countdown: {
-    marginBottom: 16,
+    marginBottom: spacing.lg,
   },
   // Stacked, not side by side: two flex:1 buttons in a 340px card left
   // "Hand Off Order" truncating on narrower screens
   buttonRow: {
-    gap: 12,
+    gap: spacing.md,
   },
   button: {
     width: '100%',
