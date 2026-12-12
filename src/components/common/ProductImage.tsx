@@ -77,6 +77,8 @@ const ProductImage: React.FC<ProductImageProps> = ({ product, size, roundBottom 
         visible={creditVisible}
         transparent={true}
         animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setCreditVisible(false)}
       >
         <Pressable style={[styles.modalOverlay, { backgroundColor: theme.custom.scrim }]} onPress={() => setCreditVisible(false)}>

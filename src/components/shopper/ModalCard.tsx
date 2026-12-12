@@ -30,7 +30,14 @@ const ModalCard: React.FC<ModalCardProps> = ({
 }) => {
   const theme = useAppTheme();
   return (
-    <Modal visible={visible} transparent={true} animationType="fade" onRequestClose={onRequestClose}>
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onRequestClose}
+    >
       <Pressable style={[styles.overlay, { backgroundColor: theme.custom.scrim }]}>
         <Pressable onPress={() => {}} style={[styles.card, { backgroundColor: theme.colors.elevation.level3 }]}>
           <View style={styles.iconRow}>

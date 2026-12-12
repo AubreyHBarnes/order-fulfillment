@@ -542,3 +542,9 @@ Motion: 400ms (`duration.slow`) timed ease for the line and colours, a 150ms-up,
 Not changed: the status colours (still `success` for completed, `primary` for current; moving the tracker to the `status.picked` tokens is a separate colour pass), the per-step timestamps (A5 stays postponed, backend), and the "Pending" caption, which still switches at once.
 Known nit: the step label changes to its bright colour at once while the dot takes about 250ms to catch up, so for a moment the label leads the dot. Left as is; syncing it would mean animating text colour per label for a sub-second gap.
 Verified live (dark) with a real pickup order moved through the API: Assigned to Shopping, then Shopping to Ready for Pickup, with the screen already open. Recording: `docs/ui-audit/recordings/phase2-order-tracker.mp4`. The order was set back to Assigned afterwards.
+
+**D17. Shared modals cover the whole screen.** (2026-12-11)
+What: `ModalCard` (new-order, order-claimed, no-longer-assigned, interrupted, arrival modals) and the photo-credit modal in `ProductImage` now set `statusBarTranslucent` and `navigationBarTranslucent`, as the three bottom sheets already did (b3c3745).
+Why: in light mode the dim scrim stopped short of the status bar and the bottom nav bar, leaving bright strips at both edges (visible on the "New Order Assigned" modal).
+Not changed: the status dropdown modal in `ShopperStatusDropdown`, which positions itself from measured coordinates and would need its own check.
+Verified live in light mode: New Order Assigned and Photo credit (screenshots 19, 20 in `docs/ui-audit/phase2-light/`).
